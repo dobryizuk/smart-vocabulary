@@ -207,6 +207,36 @@
     color: var(--ui-warn-text);
 }
 
+/* A field's label with its "AI" box on the right */
+.field-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+#add-tab .field-label label {
+    margin-bottom: 0;
+}
+
+.field-label .ai-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.ai-pick input {
+    margin: 0;
+    accent-color: var(--ui-accent);
+}
+
+.form-note {
+    margin: 6px 4px 0;
+    font-size: 0.8125rem;
+    color: var(--ui-text-muted);
+}
+
 #originalWord {
     height: 56px;
     font-size: 1.1875rem;

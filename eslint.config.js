@@ -148,7 +148,10 @@ module.exports = [
         expect: 'readonly',
         beforeEach: 'readonly',
         afterEach: 'readonly',
-        vi: 'readonly'
+        vi: 'readonly',
+        // Fetch API classes, for the Edge Function's request handler
+        Request: 'readonly',
+        Response: 'readonly'
       }
     },
     rules: {

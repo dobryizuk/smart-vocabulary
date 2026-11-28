@@ -30,7 +30,7 @@ function createServer(rows = []) {
     const table = rows.map(r => JSON.parse(JSON.stringify(r)));
 
     function client(user = USER) {
-        let session = user ? { user } : null;
+        let session = user ? { user, access_token: `token-${user.id}` } : null;
         // offline: requests fail like fetch does; errors: the server answers with an error;
         // requests: every request made, in order; maxActive: most requests in flight at once
         const fake = { offline: false, errors: { select: null, upsert: null }, requests: [], active: 0, maxActive: 0, onUpsert: null };
@@ -87,7 +87,7 @@ function createServer(rows = []) {
             getSession: vi.fn(async () => ({ data: { session }, error: null })),
             signInWithPassword: vi.fn(async ({ email, password }) => {
                 if (password !== VALID_SECRET) return { data: {}, error: { message: 'Invalid login credentials' } };
-                session = { user: { ...USER, email } };
+                session = { user: { ...USER, email }, access_token: `token-${USER.id}` };
                 return { data: { session }, error: null };
             }),
             signOut: vi.fn(async () => {
@@ -658,6 +658,17 @@ describe('Push after a save', () => {
 describe('Sync triggers, sign-in and sign-out', () => {
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('hands out the session token for Fill with AI, and null when signed out', async () => {
+        const server = createServer();
+        const signedIn = createDevice({ server });
+        const signedOut = createDevice({ server, user: null });
+
+        await expect(signedIn.sync.getAccessToken()).resolves.toBe(`token-${USER.id}`);
+        await expect(signedOut.sync.getAccessToken()).resolves.toBeNull();
+        signedIn.client.auth.getSession.mockRejectedValue(new Error('storage blocked'));
+        await expect(signedIn.sync.getAccessToken()).rejects.toThrow('storage blocked');
     });
 
     it('runs one sync at a time and once more when asked during it', async () => {

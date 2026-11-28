@@ -7,11 +7,9 @@
 const { createClient } = require('@supabase/supabase-js');
 const defaultVocabularyStore = require('./vocabulary-store.js');
 const defaultDataManager = require('./data-manager.js');
+const { SUPABASE_URL, SUPABASE_KEY } = require('./supabase-config.js');
 const { pickWordFields, findInvalidWordField, withCreatedAt } = defaultVocabularyStore;
 
-const SUPABASE_URL = 'https://jubhtxkygbxkdafiabps.supabase.co';
-// Publishable by design: row level security limits every user to their own rows
-const SUPABASE_KEY = 'sb_publishable_fyIOTEICA086Y6KFmviv-g_6wLTbwDl';
 const TABLE = 'words';
 const PAGE_SIZE = 500;
 const SAVE_DEBOUNCE_MS = 5000;
@@ -99,11 +97,15 @@ function createSync(context) {
         onStatus(status);
     }
 
-    async function currentUser() {
+    async function currentSession() {
         const { data, error } = await getClient().auth.getSession();
         if (error) throw error;
-        return data.session?.user || null;
+        return data.session;
     }
+
+    const currentUser = async () => (await currentSession())?.user || null;
+    // The signed-in user's token for other Supabase services (Fill with AI), or null when signed out
+    const getAccessToken = async () => (await currentSession())?.access_token || null;
 
     async function pullRows() {
         const rows = [];
@@ -233,7 +235,7 @@ function createSync(context) {
         return sync();
     }
 
-    return { sync, push, schedulePush, signIn, signOut, start, getStatus: () => status };
+    return { sync, push, schedulePush, signIn, signOut, start, getAccessToken, getStatus: () => status };
 }
 
 // The client is created on first use, so loading the bundle opens no connection by itself

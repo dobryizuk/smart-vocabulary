@@ -49,6 +49,7 @@
                         <div id="formButtons">
                             <!-- Buttons will be inserted here by JavaScript -->
                         </div>
+                        <p class="form-note" data-testid="ai-fill-note" hidden>AI needs Cloud backup sign-in</p>
                     </div>
 
                     <!-- Dictionary results (shown when available) -->
@@ -58,7 +59,10 @@
 
                     <section class="lookup-card">
                         <div class="form-group">
-                            <label for="wordPhonetic">Phonetic (pronunciation)</label>
+                            <div class="field-label">
+                                <label for="wordPhonetic">Phonetic (pronunciation)</label>
+                                <label class="ai-pick"><input type="checkbox" data-ai-field="phonetic" data-testid="ai-pick-phonetic" aria-label="Fill phonetic with AI">AI</label>
+                            </div>
                             <div class="field-with-action">
                                 <input type="text" class="form-control" id="wordPhonetic" placeholder="e.g., /ˈbjuːtɪfʊl/">
                                 <button type="button" class="field-action action-btn action-btn--primary" data-action="speak-original-word" data-testid="speak-original-btn" aria-label="Pronounce word" title="Pronounce word" hidden><span data-icon="speaker"></span></button>
@@ -66,25 +70,37 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="wordDefinition">Definition</label>
+                            <div class="field-label">
+                                <label for="wordDefinition">Definition</label>
+                                <label class="ai-pick"><input type="checkbox" data-ai-field="definition" data-testid="ai-pick-definition" aria-label="Fill definition with AI">AI</label>
+                            </div>
                             <textarea class="form-control" id="wordDefinition" rows="2" placeholder="Word definition..." aria-describedby="wordDefinitionHint"></textarea>
                             <p class="answer-hint" id="wordDefinitionHint" data-testid="wordDefinition-hint" hidden></p>
                         </div>
                     </section>
 
                     <div class="form-group">
-                        <label for="translation">Translation</label>
+                        <div class="field-label">
+                            <label for="translation">Translation</label>
+                            <label class="ai-pick"><input type="checkbox" data-ai-field="translation" data-testid="ai-pick-translation" aria-label="Fill translation with AI">AI</label>
+                        </div>
                         <input type="text" class="form-control" id="translation" placeholder="e.g., красивый, сломать лед" aria-describedby="translationHint">
                         <p class="answer-hint" id="translationHint" data-testid="translation-hint" hidden></p>
                     </div>
 
                     <div class="form-group">
-                        <label for="wordSynonyms">Synonyms (comma-separated)</label>
+                        <div class="field-label">
+                            <label for="wordSynonyms">Synonyms (comma-separated)</label>
+                            <label class="ai-pick"><input type="checkbox" data-ai-field="synonyms" data-testid="ai-pick-synonyms" aria-label="Fill synonyms with AI">AI</label>
+                        </div>
                         <input type="text" class="form-control" id="wordSynonyms" placeholder="e.g., gorgeous, lovely, attractive">
                     </div>
 
                     <div class="form-group">
-                        <label for="wordExamples">Examples (one per line)</label>
+                        <div class="field-label">
+                            <label for="wordExamples">Examples (one per line)</label>
+                            <label class="ai-pick"><input type="checkbox" data-ai-field="examples" data-testid="ai-pick-examples" aria-label="Fill examples with AI">AI</label>
+                        </div>
                         <textarea class="form-control" id="wordExamples" rows="3" placeholder="Example sentence 1&#10;Example sentence 2"></textarea>
                     </div>
 

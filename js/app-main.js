@@ -6,6 +6,7 @@
 
 const WordList = require('./word-list.js');
 const { findAnswerHints } = require('./answer-hints.js');
+const AiFill = require('./ai-fill.js');
 
 // ============================================================================
 // UI MANAGEMENT FUNCTIONS
@@ -54,11 +55,26 @@ const FORM_FIELD_IDS = ['originalWord', 'translation', 'wordDefinition', 'wordPh
 const PROMPT_FIELD_IDS = ['translation', 'wordDefinition'];
 const HIGHLIGHT_CLASS = 'word-card--new';
 
+const byTestId = (testId) => document.querySelector(`[data-testid="${testId}"]`);
+const aiBoxes = () => document.querySelectorAll('[data-ai-field]');
+
+function readFormValues() {
+    return Object.fromEntries(FORM_FIELD_IDS.map(id => [id, document.getElementById(id)?.value ?? '']));
+}
+
+// New values for the whole form; the AI boxes go back to following their fields
 function setFormValues(values = {}) {
     FORM_FIELD_IDS.forEach(id => {
         const field = document.getElementById(id);
         if (field) field.value = values[id] ?? '';
     });
+    aiBoxes().forEach(box => { delete box.dataset.userChoice; });
+    updateFormControls();
+}
+
+// Typing in a field, or ticking an AI box: a ticked or unticked box keeps the user's choice
+function handleFormInput(target) {
+    if (target.matches?.('[data-ai-field]')) target.dataset.userChoice = 'true';
     updateFormControls();
 }
 
@@ -72,6 +88,18 @@ function updateFormControls() {
     if (clearButton) clearButton.hidden = !hasContent;
     if (speakButton) speakButton.hidden = !hasWord;
     PROMPT_FIELD_IDS.forEach(updateAnswerHint);
+    updateAiChoices();
+}
+
+// An AI box the user has not touched is ticked while its field is empty or gives the answer away
+function updateAiChoices() {
+    const fieldOf = (aiField) => document.getElementById(AiFill.FORM_FIELD_IDS[aiField]);
+    const values = Object.fromEntries(AiFill.AI_FIELDS.map(aiField => [aiField, fieldOf(aiField)?.value]));
+    const flagged = AiFill.AI_FIELDS.filter(aiField => fieldOf(aiField)?.classList.contains('form-control--warn'));
+    const preselected = AiFill.preselectedFields(values, flagged);
+    aiBoxes().forEach(box => {
+        if (!box.dataset.userChoice) box.checked = preselected.includes(box.dataset.aiField);
+    });
 }
 
 // A flagged field still saves: the flag only warns that the exercise prompt would show the answer
@@ -85,22 +113,33 @@ function updateAnswerHint(fieldId) {
     hint.textContent = words.length > 0 ? `Gives away the answer: ${words.join(', ')}` : '';
 }
 
-function setLookupPending(pending) {
-    const lookupButton = document.querySelector('[data-testid="dictionary-lookup-btn"]');
-    if (lookupButton) {
-        if (pending) lookupButton.dataset.idleHtml = lookupButton.innerHTML;
-        lookupButton.innerHTML = pending ? '<span class="spinner" aria-hidden="true"></span>Looking up…' : lookupButton.dataset.idleHtml;
-        lookupButton.disabled = pending;
-        lookupButton.setAttribute('aria-busy', String(pending));
+// While a lookup or an AI fill runs, its button spins, the fields are read-only and the form's buttons wait
+function setFormPending(testId, pending, label = '') {
+    const pendingButton = byTestId(testId);
+    if (pendingButton) {
+        if (pending) pendingButton.dataset.idleHtml = pendingButton.innerHTML;
+        pendingButton.innerHTML = pending ? `<span class="spinner" aria-hidden="true"></span>${label}` : pendingButton.dataset.idleHtml;
+        pendingButton.setAttribute('aria-busy', String(pending));
     }
     FORM_FIELD_IDS.forEach(id => {
         const field = document.getElementById(id);
         if (field) field.readOnly = pending;
     });
-    ['clear-form-btn', 'save-word-btn'].forEach(testId => {
-        const button = document.querySelector(`[data-testid="${testId}"]`);
+    ['clear-form-btn', 'save-word-btn', 'dictionary-lookup-btn'].forEach(buttonId => {
+        const button = byTestId(buttonId);
         if (button) button.disabled = pending;
     });
+    updateAiButton();
+}
+
+// Fill with AI needs a Cloud backup session and waits while a lookup or a fill runs
+function updateAiButton() {
+    const signedIn = (window.SV?.Sync?.getStatus?.().state ?? 'signed-out') !== 'signed-out';
+    const busy = Boolean(document.querySelector('#formButtons [aria-busy="true"]'));
+    const button = byTestId('ai-fill-btn');
+    const note = byTestId('ai-fill-note');
+    if (button) button.disabled = busy || !signedIn;
+    if (note) note.hidden = signedIn;
 }
 
 function joinExamples(examples) {
@@ -117,7 +156,7 @@ async function lookupInDictionary() {
 
     // Clear the other fields first to prevent mixing data from different words
     setFormValues({ originalWord });
-    setLookupPending(true);
+    setFormPending('dictionary-lookup-btn', true, 'Looking up…');
     try {
         const data = await window.SV?.DictionaryService?.lookupWithTranslation(originalWord);
         setFormValues({
@@ -133,7 +172,32 @@ async function lookupInDictionary() {
         console.error('Dictionary lookup failed:', error);
         showMessage(`Dictionary lookup failed: ${error.message}`, 'error');
     } finally {
-        setLookupPending(false);
+        setFormPending('dictionary-lookup-btn', false);
+    }
+}
+
+// Fills only the fields whose AI box is ticked; the others keep what they hold
+async function fillWithAI() {
+    const original = document.getElementById('originalWord').value.trim();
+    if (!original) {
+        showMessage('Please enter the Original word first!', 'error');
+        return;
+    }
+    const fields = [...aiBoxes()].filter(box => box.checked).map(box => box.dataset.aiField);
+    if (fields.length === 0) {
+        showMessage('Tick AI next to the fields to fill', 'error');
+        return;
+    }
+
+    setFormPending('ai-fill-btn', true, 'Filling…');
+    try {
+        const answer = await AiFill.requestFill({ original, fields, getAccessToken: () => window.SV.Sync.getAccessToken(), fetch });
+        setFormValues({ ...readFormValues(), ...AiFill.toFormValues(answer, fields) });
+        showMessage('AI suggestions inserted. Review and Save.', 'info');
+    } catch (error) {
+        showMessage(`AI fill failed: ${error.message}`, 'error');
+    } finally {
+        setFormPending('ai-fill-btn', false);
     }
 }
 
@@ -397,9 +461,11 @@ const AppMainExports = {
     showTab,
     showStatsView,
     lookupInDictionary,
+    fillWithAI,
+    updateAiButton,
     addWord,
     resetForm,
-    updateFormControls,
+    handleFormInput,
     speakOriginalWord,
     renderWordList,
     setWordListFilter,

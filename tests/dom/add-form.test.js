@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const aiPick = (field) => `<input type="checkbox" data-ai-field="${field}" data-testid="ai-pick-${field}">`;
 
 function mountApp() {
   document.body.innerHTML = `
@@ -9,15 +11,21 @@ function mountApp() {
           <button type="button" data-action="clear-form" data-testid="clear-form-btn" hidden></button>
         </div>
         <div id="formButtons"></div>
+        <p data-testid="ai-fill-note" hidden>AI needs Cloud backup sign-in</p>
+        ${aiPick('phonetic')}
         <div class="field-with-action">
           <input type="text" id="wordPhonetic">
           <button type="button" data-action="speak-original-word" data-testid="speak-original-btn" hidden></button>
         </div>
+        ${aiPick('definition')}
         <textarea id="wordDefinition"></textarea>
         <p id="wordDefinitionHint" hidden></p>
+        ${aiPick('translation')}
         <input type="text" id="translation">
         <p id="translationHint" hidden></p>
+        ${aiPick('synonyms')}
         <input type="text" id="wordSynonyms">
+        ${aiPick('examples')}
         <textarea id="wordExamples"></textarea>
         <div id="saveButtons"></div>
       </div>
@@ -311,6 +319,172 @@ describe('Add form', () => {
       expect(document.getElementById('translation').readOnly).toBe(false);
       expect(document.getElementById('originalWord').value).toBe('beautiful');
       expect(document.querySelector('.app-message').textContent).toContain('offline');
+    });
+  });
+
+  describe('Fill with AI', () => {
+    const aiButton = () => byTestId('ai-fill-btn');
+    const note = () => byTestId('ai-fill-note');
+    const checkedFields = () => [...document.querySelectorAll('[data-ai-field]')].filter(box => box.checked).map(box => box.dataset.aiField);
+    const value = (id) => document.getElementById(id).value;
+    const tick = (field) => {
+      byTestId(`ai-pick-${field}`).click();
+    };
+    let syncState;
+    let answer;
+
+    const rememberAnswer = (resolve) => {
+      answer = resolve;
+    };
+    const signIn = (state) => {
+      syncState = state;
+      window.SV.AppMain.updateAiButton();
+    };
+
+    beforeEach(() => {
+      syncState = 'signed-out';
+      answer = null;
+      window.SV.Sync = { getStatus: () => ({ state: syncState }), getAccessToken: vi.fn(async () => (syncState === 'signed-out' ? null : 'user-jwt')) };
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(rememberAnswer)));
+      window.SV.AppMain.updateAiButton();
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const reply = (status, body) => answer({ ok: status < 400, status, json: async () => body });
+    const sentBody = () => JSON.parse(fetch.mock.calls[0][1].body);
+
+    it('is disabled with a sign-in note while signed out, and makes no call', () => {
+      fillFields({ originalWord: 'lantern' });
+
+      expect(aiButton().disabled).toBe(true);
+      expect(note().hidden).toBe(false);
+      aiButton().click();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('is enabled without the note once signed in, even while a sync fails', () => {
+      signIn('synced');
+      expect(aiButton().disabled).toBe(false);
+      expect(note().hidden).toBe(true);
+
+      signIn('error');
+      expect(aiButton().disabled).toBe(false);
+
+      signIn('signed-out');
+      expect(aiButton().disabled).toBe(true);
+    });
+
+    describe('pre-checked boxes', () => {
+      it('checks every field of an empty form', () => {
+        fillFields({ originalWord: 'lantern' });
+        expect(checkedFields()).toEqual(['phonetic', 'definition', 'translation', 'synonyms', 'examples']);
+      });
+
+      it('unchecks a field once it is filled and checks a filled field the hint validator flags', () => {
+        fillFields({ originalWord: 'lantern', translation: 'фонарь', wordDefinition: 'A lantern lamp', wordPhonetic: '/ˈlæntən/' });
+
+        expect(checkedFields()).toEqual(['definition', 'synonyms', 'examples']);
+      });
+
+      it('keeps what the user ticked or unticked while other fields change, until the form is cleared', () => {
+        fillFields({ originalWord: 'lantern', translation: 'фонарь' });
+        tick('examples');
+        tick('translation');
+
+        fillFields({ wordSynonyms: 'lamp' });
+        expect(checkedFields()).toEqual(['phonetic', 'definition', 'translation']);
+
+        byTestId('clear-form-btn').click();
+        expect(checkedFields()).toEqual(['phonetic', 'definition', 'translation', 'synonyms', 'examples']);
+      });
+    });
+
+    it('asks for a word first', () => {
+      signIn('synced');
+      aiButton().click();
+
+      expect(fetch).not.toHaveBeenCalled();
+      expect(document.querySelector('.app-message').textContent).toContain('enter the Original word');
+    });
+
+    it('asks for a ticked box when none is', () => {
+      signIn('synced');
+      fillFields(fields);
+      aiButton().click();
+
+      expect(fetch).not.toHaveBeenCalled();
+      expect(document.querySelector('.app-message').textContent).toContain('Tick AI');
+    });
+
+    it('shows the pending state, then fills only the ticked fields and flags a definition that gives the answer away', async () => {
+      signIn('synced');
+      fillFields({ originalWord: 'lantern', translation: 'фонарь', wordSynonyms: 'lamp' });
+      tick('phonetic');
+
+      aiButton().click();
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+
+      expect(sentBody()).toEqual({ original: 'lantern', fields: ['definition', 'examples'] });
+      expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer user-jwt');
+      expect(aiButton().disabled).toBe(true);
+      expect(aiButton().getAttribute('aria-busy')).toBe('true');
+      expect(aiButton().querySelector('.spinner')).toBeTruthy();
+      expect(byTestId('dictionary-lookup-btn').disabled).toBe(true);
+      expect(byTestId('save-word-btn').disabled).toBe(true);
+      expect(document.getElementById('translation').readOnly).toBe(true);
+
+      reply(200, {
+        definition: 'A lantern is a light in a case',
+        examples: ['She lit the lantern.', 'It swung in the wind.'],
+        translation: 'НЕ ТО', phonetic: '/wrong/', synonyms: ['wrong']
+      });
+      await vi.waitFor(() => expect(aiButton().getAttribute('aria-busy')).toBe('false'));
+
+      expect(value('wordDefinition')).toBe('A lantern is a light in a case');
+      expect(value('wordExamples')).toBe('She lit the lantern.\nIt swung in the wind.');
+      expect(value('translation')).toBe('фонарь');
+      expect(value('wordSynonyms')).toBe('lamp');
+      expect(value('wordPhonetic')).toBe('');
+      expect(value('originalWord')).toBe('lantern');
+      expect(document.getElementById('wordDefinition').classList.contains('form-control--warn')).toBe(true);
+      expect(document.getElementById('wordDefinitionHint').textContent).toBe('Gives away the answer: lantern');
+      expect(checkedFields()).toEqual(['phonetic', 'definition']);
+      expect(aiButton().disabled).toBe(false);
+      expect(aiButton().textContent).toBe('Fill with AI');
+      expect(byTestId('dictionary-lookup-btn').disabled).toBe(false);
+      expect(document.getElementById('translation').readOnly).toBe(false);
+      expect(document.querySelector('.app-message').textContent).toContain('Review and Save');
+    });
+
+    it('leaves every field untouched and shows the error on failure', async () => {
+      signIn('synced');
+      fillFields({ originalWord: 'lantern', translation: 'фонарь' });
+      const before = { ...Object.fromEntries(Object.keys(fields).map(id => [id, value(id)])) };
+
+      aiButton().click();
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      reply(502, { error: 'AI gave an unusable answer' });
+      await vi.waitFor(() => expect(aiButton().disabled).toBe(false));
+
+      Object.entries(before).forEach(([id, text]) => expect(value(id)).toBe(text));
+      expect(document.querySelector('.app-message').textContent).toBe('AI fill failed: AI gave an unusable answer');
+      expect(document.querySelector('.app-message').classList.contains('app-message--error')).toBe(true);
+      expect(aiButton().getAttribute('aria-busy')).toBe('false');
+    });
+
+    it('makes no call when the session has ended since the button was enabled', async () => {
+      signIn('synced');
+      window.SV.Sync.getAccessToken.mockResolvedValue(null);
+      fillFields({ originalWord: 'lantern' });
+
+      aiButton().click();
+      await vi.waitFor(() => expect(document.querySelector('.app-message')?.textContent).toContain('AI needs Cloud backup sign-in'));
+
+      expect(fetch).not.toHaveBeenCalled();
+      expect(value('translation')).toBe('');
     });
   });
 });

@@ -87,13 +87,16 @@ function initializeComponents() {
     // Initialize form buttons
     const formButtons = document.getElementById('formButtons');
     if (formButtons) {
-        formButtons.innerHTML = window.SV?.UIComponents?.createFlexContainer?.(
-            window.SV?.UIComponents?.createButton?.('Lookup', 'lookup-in-dictionary', 'primary', false, '', '', '', 'dictionary-lookup-btn'),
+        const UI = window.SV?.UIComponents;
+        formButtons.innerHTML = UI?.createFlexContainer?.(
+            UI.createButton('Lookup', 'lookup-in-dictionary', 'primary', false, '', '', '', 'dictionary-lookup-btn') +
+            UI.createButton('Fill with AI', 'fill-with-ai', 'secondary', true, '', '', '', 'ai-fill-btn'),
             'row',
             'flex-start',
             'center',
             '8px'
         ) || '';
+        window.SV?.AppMain?.updateAiButton?.();
     }
     
     // Initialize save buttons
@@ -146,6 +149,7 @@ function updateVoiceStatus(text) {
 
 function onSyncStatus() {
     updateSyncPanel();
+    window.SV?.AppMain?.updateAiButton?.();
     window.SV?.Statistics?.updateStats?.();
 }
 
@@ -203,6 +207,7 @@ const ACTION_HANDLERS = new Map(Object.entries({
     'speak-word': (arg, el) => window.SV?.SpeechManager?.speakWord?.(arg, el),
     'speak-original-word': () => window.SV?.AppMain?.speakOriginalWord?.(),
     'clear-form': () => window.SV?.AppMain?.resetForm?.(),
+    'fill-with-ai': () => window.SV?.AppMain?.fillWithAI?.(),
     'open-settings': () => window.SV?.AppMain?.showStatsView?.('settings'),
     'close-settings': () => window.SV?.AppMain?.showStatsView?.('progress'),
     'session-size-step': (arg) => changeSessionSize(Number(arg)),
@@ -259,7 +264,7 @@ function wireEventHandlers() {
             ACTION_HANDLERS.get(action)?.(arg, el);
         });
         container.addEventListener('input', (e) => {
-            if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.updateFormControls?.();
+            if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.handleFormInput?.(e.target);
         });
         // Enter in a field presses the button the field names in data-enter-button, instead of a new line
         container.addEventListener('keydown', (e) => {
