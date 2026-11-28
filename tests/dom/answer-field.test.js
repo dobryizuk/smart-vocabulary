@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // The answer field of writing and listening wired as in the app: Enter in it presses Check
 describe('Answer field Enter (C36)', () => {
@@ -8,6 +8,9 @@ describe('Answer field Enter (C36)', () => {
     input().dispatchEvent(enter);
     return enter;
   };
+
+  // The card schedules focus; it must not fire after the test environment is gone
+  afterEach(() => require('../../js/exercises/exercise-screen.js').clearScreenTimeouts());
 
   beforeEach(() => {
     document.body.innerHTML = '<div id="learningContent"></div>';

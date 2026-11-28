@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToDOM } from './test-helpers.js';
 
 // A word's fields are typed by the user or come from dictionaries: they must show as text, never as markup
@@ -38,6 +38,9 @@ function startExercise(word) {
     window.SV.AppState.learningSession = [word];
     window.SV.AppState.sessionTotal = 1;
 }
+
+// The cards schedule focus and speech; they must not fire after the test environment is gone
+afterEach(() => Screen.clearScreenTimeouts());
 
 beforeEach(() => {
     document.body.innerHTML = '<div id="learningContent"></div>';
