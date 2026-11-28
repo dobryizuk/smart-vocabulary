@@ -7,6 +7,7 @@
 const WordList = require('./word-list.js');
 const { findAnswerHints } = require('./answer-hints.js');
 const AiFill = require('./ai-fill.js');
+const { icon } = require('./icons.js');
 
 // ============================================================================
 // UI MANAGEMENT FUNCTIONS
@@ -56,25 +57,22 @@ const PROMPT_FIELD_IDS = ['translation', 'wordDefinition'];
 const HIGHLIGHT_CLASS = 'word-card--new';
 
 const byTestId = (testId) => document.querySelector(`[data-testid="${testId}"]`);
-const aiBoxes = () => document.querySelectorAll('[data-ai-field]');
+const utcDay = () => new Date().toISOString().slice(0, 10);
+
+// The UTC day the server said the AI limit is used up; kept in memory only, so a reload asks the server again
+let aiLimitDay = null;
+// A lookup or an AI fill is running
+let formPending = false;
 
 function readFormValues() {
     return Object.fromEntries(FORM_FIELD_IDS.map(id => [id, document.getElementById(id)?.value ?? '']));
 }
 
-// New values for the whole form; the AI boxes go back to following their fields
 function setFormValues(values = {}) {
     FORM_FIELD_IDS.forEach(id => {
         const field = document.getElementById(id);
         if (field) field.value = values[id] ?? '';
     });
-    aiBoxes().forEach(box => { delete box.dataset.userChoice; });
-    updateFormControls();
-}
-
-// Typing in a field, or ticking an AI box: a ticked or unticked box keeps the user's choice
-function handleFormInput(target) {
-    if (target.matches?.('[data-ai-field]')) target.dataset.userChoice = 'true';
     updateFormControls();
 }
 
@@ -88,18 +86,7 @@ function updateFormControls() {
     if (clearButton) clearButton.hidden = !hasContent;
     if (speakButton) speakButton.hidden = !hasWord;
     PROMPT_FIELD_IDS.forEach(updateAnswerHint);
-    updateAiChoices();
-}
-
-// An AI box the user has not touched is ticked while its field is empty or gives the answer away
-function updateAiChoices() {
-    const fieldOf = (aiField) => document.getElementById(AiFill.FORM_FIELD_IDS[aiField]);
-    const values = Object.fromEntries(AiFill.AI_FIELDS.map(aiField => [aiField, fieldOf(aiField)?.value]));
-    const flagged = AiFill.AI_FIELDS.filter(aiField => fieldOf(aiField)?.classList.contains('form-control--warn'));
-    const preselected = AiFill.preselectedFields(values, flagged);
-    aiBoxes().forEach(box => {
-        if (!box.dataset.userChoice) box.checked = preselected.includes(box.dataset.aiField);
-    });
+    updateAiControls();
 }
 
 // A flagged field still saves: the flag only warns that the exercise prompt would show the answer
@@ -113,8 +100,43 @@ function updateAnswerHint(fieldId) {
     hint.textContent = words.length > 0 ? `Gives away the answer: ${words.join(', ')}` : '';
 }
 
+// Why AI is off, or '' while it is on: it needs a Cloud backup session and what is left of today's limit
+function aiBlocker() {
+    if ((window.SV?.Sync?.getStatus?.().state ?? 'signed-out') === 'signed-out') return 'AI needs Cloud backup sign-in';
+    return aiLimitDay === utcDay() ? 'AI limit for today is reached' : '';
+}
+
+// AI fields that are empty or give the answer away
+function fieldsToFill() {
+    const fieldOf = (aiField) => document.getElementById(AiFill.FORM_FIELD_IDS[aiField]);
+    const values = Object.fromEntries(AiFill.AI_FIELDS.map(aiField => [aiField, fieldOf(aiField)?.value]));
+    const flagged = AiFill.AI_FIELDS.filter(aiField => fieldOf(aiField)?.classList.contains('form-control--warn'));
+    return AiFill.fieldsToFill(values, flagged);
+}
+
+// The main button reads Fill while a field needs it and Improve once every field is filled and clean;
+// Improve and the fields' ✦ buttons need AI, and every button waits while a fill runs
+function updateAiControls() {
+    const blocker = aiBlocker();
+    const improve = fieldsToFill().length === 0;
+    const fillButton = byTestId('fill-btn');
+    if (fillButton) {
+        if (!formPending) fillButton.innerHTML = `${icon('sparkles', 18)}${improve ? 'Improve' : 'Fill'}`;
+        fillButton.disabled = formPending || (improve && Boolean(blocker));
+    }
+    document.querySelectorAll('[data-action="regenerate-field"]').forEach(button => {
+        button.disabled = formPending || Boolean(blocker);
+    });
+    const note = byTestId('ai-fill-note');
+    if (note) {
+        note.textContent = blocker;
+        note.hidden = !blocker;
+    }
+}
+
 // While a lookup or an AI fill runs, its button spins, the fields are read-only and the form's buttons wait
 function setFormPending(testId, pending, label = '') {
+    formPending = pending;
     const pendingButton = byTestId(testId);
     if (pendingButton) {
         if (pending) pendingButton.dataset.idleHtml = pendingButton.innerHTML;
@@ -125,80 +147,92 @@ function setFormPending(testId, pending, label = '') {
         const field = document.getElementById(id);
         if (field) field.readOnly = pending;
     });
-    ['clear-form-btn', 'save-word-btn', 'dictionary-lookup-btn'].forEach(buttonId => {
+    ['clear-form-btn', 'save-word-btn'].forEach(buttonId => {
         const button = byTestId(buttonId);
         if (button) button.disabled = pending;
     });
-    updateAiButton();
-}
-
-// Fill with AI needs a Cloud backup session and waits while a lookup or a fill runs
-function updateAiButton() {
-    const signedIn = (window.SV?.Sync?.getStatus?.().state ?? 'signed-out') !== 'signed-out';
-    const busy = Boolean(document.querySelector('#formButtons [aria-busy="true"]'));
-    const button = byTestId('ai-fill-btn');
-    const note = byTestId('ai-fill-note');
-    if (button) button.disabled = busy || !signedIn;
-    if (note) note.hidden = signedIn;
+    updateAiControls();
 }
 
 function joinExamples(examples) {
     return examples.map(example => typeof example === 'string' ? example : (example.text || String(example))).join('\n');
 }
 
-// Dictionary lookup: directly fill form fields without preview
-async function lookupInDictionary() {
-    const originalWord = document.getElementById('originalWord').value.trim();
-    if (!originalWord) {
-        showMessage('Please enter the Original word first!', 'error');
-        return;
-    }
+// The word to fill the fields for, or '' with a message asking for one
+function wordToFill() {
+    const original = document.getElementById('originalWord').value.trim();
+    if (!original) showMessage('Please enter the Original word first!', 'error');
+    return original;
+}
 
-    // Clear the other fields first to prevent mixing data from different words
-    setFormValues({ originalWord });
-    setFormPending('dictionary-lookup-btn', true, 'Looking up…');
+// Dictionary results go only into fields that are still empty; resolves to whether the lookup worked
+async function fillFromDictionary(original) {
     try {
-        const data = await window.SV?.DictionaryService?.lookupWithTranslation(originalWord);
-        setFormValues({
-            originalWord,
+        const data = await window.SV?.DictionaryService?.lookupWithTranslation(original);
+        const found = {
             translation: data.translation,
             wordDefinition: data.definition,
             wordPhonetic: data.phonetic,
             wordSynonyms: Array.isArray(data.synonyms) ? data.synonyms.join(', ') : '',
             wordExamples: Array.isArray(data.examples) ? joinExamples(data.examples) : ''
-        });
-        showMessage('Dictionary data inserted. Review and Save.', 'info');
+        };
+        const current = readFormValues();
+        setFormValues(Object.fromEntries(FORM_FIELD_IDS.map(id => [id, current[id].trim() ? current[id] : (found[id] ?? '')])));
+        return true;
     } catch (error) {
         console.error('Dictionary lookup failed:', error);
         showMessage(`Dictionary lookup failed: ${error.message}`, 'error');
-    } finally {
-        setFormPending('dictionary-lookup-btn', false);
+        return false;
     }
 }
 
-// Fills only the fields whose AI box is ticked; the others keep what they hold
-async function fillWithAI() {
-    const original = document.getElementById('originalWord').value.trim();
-    if (!original) {
-        showMessage('Please enter the Original word first!', 'error');
-        return;
-    }
-    const fields = [...aiBoxes()].filter(box => box.checked).map(box => box.dataset.aiField);
-    if (fields.length === 0) {
-        showMessage('Tick AI next to the fields to fill', 'error');
-        return;
-    }
-
-    setFormPending('ai-fill-btn', true, 'Filling…');
+// One AI request for the fields; its answers replace what they hold. Resolves to whether it worked
+async function fillWithAI(original, fields) {
     try {
         const answer = await AiFill.requestFill({ original, fields, getAccessToken: () => window.SV.Sync.getAccessToken(), fetch });
+        if (answer.remaining === 0) aiLimitDay = utcDay();
         setFormValues({ ...readFormValues(), ...AiFill.toFormValues(answer, fields) });
-        showMessage('AI suggestions inserted. Review and Save.', 'info');
+        return true;
     } catch (error) {
+        if (error.limitReached) aiLimitDay = utcDay();
         showMessage(`AI fill failed: ${error.message}`, 'error');
-    } finally {
-        setFormPending('ai-fill-btn', false);
+        return false;
     }
+}
+
+async function fillWithAIPending(testId, label, original, fields) {
+    setFormPending(testId, true, label);
+    try {
+        if (await fillWithAI(original, fields)) showMessage('AI suggestions inserted. Review and Save.', 'info');
+    } finally {
+        setFormPending(testId, false);
+    }
+}
+
+// Fill: the free dictionary fills the empty fields, then AI, when available, the ones still empty or flagged.
+// Improve, once every field is filled and clean: AI rewrites them all. Nothing is stored until Save
+async function fillForm() {
+    const original = wordToFill();
+    if (!original) return;
+    if (fieldsToFill().length === 0) {
+        await fillWithAIPending('fill-btn', 'Improving…', original, AiFill.AI_FIELDS);
+        return;
+    }
+    setFormPending('fill-btn', true, 'Filling…');
+    try {
+        const dictionaryWorked = await fillFromDictionary(original);
+        const fields = fieldsToFill();
+        const aiWorked = fields.length > 0 && !aiBlocker() ? await fillWithAI(original, fields) : null;
+        if (aiWorked ?? dictionaryWorked) showMessage('Fields filled. Review and Save.', 'info');
+    } finally {
+        setFormPending('fill-btn', false);
+    }
+}
+
+// A field's ✦ button: AI writes just that field anew
+async function regenerateField(field) {
+    const original = wordToFill();
+    if (original) await fillWithAIPending(`ai-regen-${field}`, '', original, [field]);
 }
 
 async function addWord() {
@@ -460,12 +494,12 @@ function showMessage(text, type = 'info') {
 const AppMainExports = {
     showTab,
     showStatsView,
-    lookupInDictionary,
-    fillWithAI,
-    updateAiButton,
+    fillForm,
+    regenerateField,
+    updateFormControls,
+    updateAiControls,
     addWord,
     resetForm,
-    handleFormInput,
     speakOriginalWord,
     renderWordList,
     setWordListFilter,

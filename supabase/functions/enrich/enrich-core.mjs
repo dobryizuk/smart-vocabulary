@@ -8,16 +8,17 @@ export const AI_FIELDS = ['translation', 'definition', 'examples', 'synonyms', '
 const MAX_ORIGINAL_LENGTH = 100;
 const MAX_SYNONYMS = 4;
 const TIMEOUT_MS = 15000;
+const DEFAULT_DAILY_LIMIT = 80;
 const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_MODEL = 'openai/gpt-oss-120b';
 const LIVE_ORIGIN = 'https://dobryizuk.github.io';
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 const FIELD_RULES = {
-    translation: '"translation": a short, natural Russian translation; if the word has several distinct common meanings, give several variants separated by commas',
-    definition: '"definition": a short definition in simple English. It must NOT contain the word or phrase itself or any of its forms (e.g. no "denounce" when defining "denounced")',
-    examples: '"examples": an array of 2 natural English sentences that use the word or phrase',
-    synonyms: `"synonyms": an array of up to ${MAX_SYNONYMS} English synonyms`,
+    translation: '"translation": short natural Russian, up to 3 comma-separated variants for distinct common meanings',
+    definition: '"definition": one short sentence of at most 15 words, using only common everyday words (A2-B1 level), so a learner never needs to look up a word in it. It must NOT contain the word or phrase itself or any of its forms (e.g. no "denounce" when defining "denounced")',
+    examples: '"examples": an array of 2 short everyday sentences of at most 12 words each, in simple words, that use the word or phrase',
+    synonyms: `"synonyms": an array of up to ${MAX_SYNONYMS} common English synonyms`,
     phonetic: '"phonetic": the IPA transcription in slashes, e.g. /ˈlæntən/; for a phrase, transcribe the whole phrase'
 };
 
@@ -41,7 +42,10 @@ export function buildCompletionRequest(original, fields, model) {
         messages: [
             {
                 role: 'system',
-                content: `You fill in a vocabulary card for a Russian speaker learning English. Reply with one JSON object that has exactly these keys:\n${rules}`
+                content: 'You fill in a vocabulary card for a Russian speaker learning English. '
+                    + 'Keep the user\'s wording: never change its pronouns or turn it into a dictionary form '
+                    + '(keep "go about my life", not "go about one\'s life"); examples may use other pronouns naturally. '
+                    + `Reply with one JSON object that has exactly these keys:\n${rules}`
             },
             { role: 'user', content: `Word or phrase: ${JSON.stringify(original)}` }
         ],
@@ -110,9 +114,16 @@ async function complete({ original, fields }, env, fetchFn) {
     return response.json();
 }
 
+// A positive whole number of AI requests a user may make a day
+function dailyLimit(env) {
+    const limit = Number(env.AI_DAILY_LIMIT);
+    return Number.isInteger(limit) && limit > 0 ? limit : DEFAULT_DAILY_LIMIT;
+}
+
 // getUser(token) resolves to the user the token belongs to, or null;
-// env holds AI_API_KEY and optionally AI_MODEL and AI_BASE_URL
-export function createHandler({ getUser, fetch: fetchFn, env }) {
+// takeQuota(token, dailyLimit) takes one request from the user's quota for today and resolves to the requests left, or -1;
+// env holds AI_API_KEY and optionally AI_MODEL, AI_BASE_URL and AI_DAILY_LIMIT
+export function createHandler({ getUser, takeQuota, fetch: fetchFn, env }) {
     return async function handle(request) {
         const cors = corsHeaders(request.headers.get('Origin'));
         if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -125,6 +136,15 @@ export function createHandler({ getUser, fetch: fetchFn, env }) {
         if (input.error) return json(400, { error: input.error }, cors);
         if (!env.AI_API_KEY) return json(500, { error: 'AI is not configured' }, cors);
 
+        let remaining;
+        try {
+            remaining = await takeQuota(token, dailyLimit(env));
+        } catch (error) {
+            console.error('enrich quota:', error.message);
+            return json(500, { error: 'AI limit check failed' }, cors);
+        }
+        if (remaining < 0) return json(429, { error: 'AI limit for today is reached' }, cors);
+
         let completion;
         try {
             completion = await complete(input, env, fetchFn);
@@ -133,6 +153,6 @@ export function createHandler({ getUser, fetch: fetchFn, env }) {
             return json(502, { error: 'AI service is unavailable' }, cors);
         }
         const result = parseCompletion(completion, input.fields);
-        return result ? json(200, result, cors) : json(502, { error: 'AI gave an unusable answer' }, cors);
+        return result ? json(200, { ...result, remaining }, cors) : json(502, { error: 'AI gave an unusable answer' }, cors);
     };
 }

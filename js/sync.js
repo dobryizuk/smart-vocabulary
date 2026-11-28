@@ -104,7 +104,7 @@ function createSync(context) {
     }
 
     const currentUser = async () => (await currentSession())?.user || null;
-    // The signed-in user's token for other Supabase services (Fill with AI), or null when signed out
+    // The signed-in user's token for other Supabase services (AI fill), or null when signed out
     const getAccessToken = async () => (await currentSession())?.access_token || null;
 
     async function pullRows() {

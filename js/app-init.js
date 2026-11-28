@@ -87,16 +87,8 @@ function initializeComponents() {
     // Initialize form buttons
     const formButtons = document.getElementById('formButtons');
     if (formButtons) {
-        const UI = window.SV?.UIComponents;
-        formButtons.innerHTML = UI?.createFlexContainer?.(
-            UI.createButton('Lookup', 'lookup-in-dictionary', 'primary', false, '', '', '', 'dictionary-lookup-btn') +
-            UI.createButton(`${icon('sparkles', 18)}Fill with AI`, 'fill-with-ai', 'secondary', true, '', '', 'btn--ai', 'ai-fill-btn'),
-            'row',
-            'flex-start',
-            'center',
-            '8px'
-        ) || '';
-        window.SV?.AppMain?.updateAiButton?.();
+        formButtons.innerHTML = window.SV?.UIComponents?.createButton?.(`${icon('sparkles', 18)}Fill`, 'fill-form', 'primary', false, '', '', '', 'fill-btn') || '';
+        window.SV?.AppMain?.updateAiControls?.();
     }
     
     // Initialize save buttons
@@ -149,7 +141,7 @@ function updateVoiceStatus(text) {
 
 function onSyncStatus() {
     updateSyncPanel();
-    window.SV?.AppMain?.updateAiButton?.();
+    window.SV?.AppMain?.updateAiControls?.();
     window.SV?.Statistics?.updateStats?.();
 }
 
@@ -207,7 +199,8 @@ const ACTION_HANDLERS = new Map(Object.entries({
     'speak-word': (arg, el) => window.SV?.SpeechManager?.speakWord?.(arg, el),
     'speak-original-word': () => window.SV?.AppMain?.speakOriginalWord?.(),
     'clear-form': () => window.SV?.AppMain?.resetForm?.(),
-    'fill-with-ai': () => window.SV?.AppMain?.fillWithAI?.(),
+    'fill-form': () => window.SV?.AppMain?.fillForm?.(),
+    'regenerate-field': (arg) => window.SV?.AppMain?.regenerateField?.(arg),
     'open-settings': () => window.SV?.AppMain?.showStatsView?.('settings'),
     'close-settings': () => window.SV?.AppMain?.showStatsView?.('progress'),
     'session-size-step': (arg) => changeSessionSize(Number(arg)),
@@ -264,7 +257,7 @@ function wireEventHandlers() {
             ACTION_HANDLERS.get(action)?.(arg, el);
         });
         container.addEventListener('input', (e) => {
-            if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.handleFormInput?.(e.target);
+            if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.updateFormControls?.();
         });
         // Enter in a field presses the button the field names in data-enter-button, instead of a new line
         container.addEventListener('keydown', (e) => {
@@ -276,10 +269,6 @@ function wireEventHandlers() {
         });
         markBound(container);
     }
-
-    // Lookup button
-    const lookupBtn = document.querySelector('[data-testid="dictionary-lookup-btn"]');
-    bind(lookupBtn, () => window.SV?.AppMain?.lookupInDictionary?.());
 
     // Save word
     const saveBtn = document.querySelector('[data-testid="save-word-btn"]');

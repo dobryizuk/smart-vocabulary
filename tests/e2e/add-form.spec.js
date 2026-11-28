@@ -84,38 +84,39 @@ test.describe('Add form', () => {
     await expect(speaker).toBeHidden();
   });
 
-  test('a pending lookup shows the loading state and restores the normal one afterwards', async ({ page }) => {
+  test('a pending Fill shows the loading state and restores the normal one afterwards', async ({ page }) => {
     const release = await mockLookup(page);
     await page.getByTestId('original-word-input').fill('lantern');
-    const lookup = page.getByTestId('dictionary-lookup-btn');
+    const fill = page.getByTestId('fill-btn');
 
-    await lookup.click();
+    await fill.click();
 
-    await expect(lookup).toBeDisabled();
-    await expect(lookup).toHaveText('Looking up…');
-    await expect(lookup.locator('.spinner')).toBeVisible();
+    await expect(fill).toBeDisabled();
+    await expect(fill).toHaveText('Filling…');
+    await expect(fill.locator('.spinner')).toBeVisible();
     await expect(page.getByTestId('original-word-input')).not.toBeEditable();
     await expect(page.getByRole('textbox', { name: /translation/i })).not.toBeEditable();
 
     release();
 
-    await expect(lookup).toBeEnabled();
-    await expect(lookup).toHaveText('Lookup');
-    await expect(lookup.locator('.spinner')).toHaveCount(0);
+    // Signed out, so the dictionary fills every field and Improve, which needs AI, stays off
+    await expect(fill).toHaveText('Improve');
+    await expect(fill).toBeDisabled();
+    await expect(fill.locator('.spinner')).toHaveCount(0);
     await expect(page.getByTestId('original-word-input')).toBeEditable();
     await expect(page.getByRole('textbox', { name: /translation/i })).toHaveValue('фонарь');
     await expect(page.getByRole('textbox', { name: /phonetic/i })).toHaveValue('/ˈlæntən/');
   });
 
-  test('a lookup with the services unreachable restores the normal state too', async ({ page }) => {
+  test('a Fill with the services unreachable restores the normal state too', async ({ page }) => {
     await page.route(/dictionaryapi|datamuse|googleapis|mymemory|wiktionary/, route => route.abort());
     await page.getByTestId('original-word-input').fill('lantern');
-    const lookup = page.getByTestId('dictionary-lookup-btn');
+    const fill = page.getByTestId('fill-btn');
 
-    await lookup.click();
+    await fill.click();
 
-    await expect(lookup).toBeEnabled();
-    await expect(lookup).toHaveText('Lookup');
+    await expect(fill).toBeEnabled();
+    await expect(fill).toHaveText('Fill');
     await expect(page.getByTestId('original-word-input')).toBeEditable();
   });
 

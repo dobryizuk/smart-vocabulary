@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import {
     AI_FIELDS, parseInput, buildCompletionRequest, parseCompletion, createHandler
 } from '../../supabase/functions/enrich/enrich-core.mjs';
@@ -46,6 +48,34 @@ describe('enrich: prompt', () => {
 
     it('carries the rule that the definition must not contain the word or its forms', () => {
         expect(system).toMatch(/must NOT contain the word or phrase itself or any of its forms/);
+    });
+
+    it('asks for a short definition in everyday words', () => {
+        expect(system).toMatch(/one short sentence of at most 15 words/);
+        expect(system).toMatch(/common everyday words \(A2-B1 level\)/);
+    });
+
+    it('asks for 2 short, simple examples', () => {
+        const examples = buildCompletionRequest('lantern', ['examples'], 'm').messages[0].content;
+        expect(examples).toMatch(/2 short everyday sentences of at most 12 words each, in simple words/);
+    });
+
+    it('asks for up to 3 short Russian variants and up to 4 common synonyms', () => {
+        const all = buildCompletionRequest('lantern', AI_FIELDS, 'm').messages[0].content;
+        expect(all).toMatch(/short natural Russian, up to 3/);
+        expect(all).toMatch(/up to 4 common English synonyms/);
+    });
+
+    it('keeps the user\'s wording instead of a dictionary form', () => {
+        expect(system).toMatch(/never change its pronouns or turn it into a dictionary form/);
+        expect(system).toContain('keep "go about my life", not "go about one\'s life"');
+    });
+
+    it('builds the same rules for one regenerated field', () => {
+        const one = buildCompletionRequest('lantern', ['definition'], 'm');
+        expect(one.messages[0].content).toContain(system.split('\n').find(line => line.startsWith('- "definition"')));
+        ['"translation"', '"examples"', '"synonyms"', '"phonetic"'].forEach(key => expect(one.messages[0].content).not.toContain(key));
+        expect(one.max_tokens).toBe(request.max_tokens);
     });
 
     it('describes only the requested fields', () => {
@@ -96,10 +126,11 @@ describe('enrich: request handler', () => {
     const ENV = { AI_API_KEY: 'test-ai-key' };
     const okResponse = (body) => new Response(JSON.stringify(body), { status: 200 });
 
-    function setup({ env = ENV, user = { id: 'user-1' }, reply = okResponse(completion(GOOD_OUTPUT)) } = {}) {
+    function setup({ env = ENV, user = { id: 'user-1' }, reply = okResponse(completion(GOOD_OUTPUT)), quota = async () => 41 } = {}) {
         const getUser = vi.fn(async () => user);
+        const takeQuota = vi.fn(quota);
         const fetchFn = vi.fn(async () => (reply instanceof Error ? Promise.reject(reply) : reply));
-        return { getUser, fetchFn, handle: createHandler({ getUser, fetch: fetchFn, env }) };
+        return { getUser, takeQuota, fetchFn, handle: createHandler({ getUser, takeQuota, fetch: fetchFn, env }) };
     }
 
     const post = (body, headers = {}) => new Request('https://example.supabase.co/functions/v1/enrich', {
@@ -122,14 +153,14 @@ describe('enrich: request handler', () => {
         expect((await preflight('http://localhost.evil.example')).headers.get('Access-Control-Allow-Origin')).toBeNull();
     });
 
-    it('returns only the requested fields from the model, calling the default Groq endpoint with the secret key', async () => {
+    it('returns only the requested fields from the model and the requests left, calling the default Groq endpoint with the secret key', async () => {
         const { handle, fetchFn, getUser } = setup();
 
         const response = await handle(post(VALID));
 
         expect(response.status).toBe(200);
         expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://dobryizuk.github.io');
-        expect(await response.json()).toEqual({ translation: 'фонарь', synonyms: ['lamp', 'light'] });
+        expect(await response.json()).toEqual({ translation: 'фонарь', synonyms: ['lamp', 'light'], remaining: 41 });
         expect(getUser).toHaveBeenCalledWith('user-jwt');
         const [url, init] = fetchFn.mock.calls[0];
         expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
@@ -150,13 +181,81 @@ describe('enrich: request handler', () => {
     it.each([
         ['no Authorization header', { Authorization: '' }, { id: 'user-1' }],
         ['a token of no user', {}, null]
-    ])('refuses with 401 for %s, without calling the model', async (_, headers, user) => {
-        const { handle, fetchFn } = setup({ user });
+    ])('refuses with 401 for %s, without taking quota or calling the model', async (_, headers, user) => {
+        const { handle, fetchFn, takeQuota } = setup({ user });
 
         const response = await handle(post(VALID, headers));
 
         expect(response.status).toBe(401);
+        expect(takeQuota).not.toHaveBeenCalled();
         expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    describe('daily limit', () => {
+        it('takes quota with the user\'s token and the default limit of 80 before calling the model', async () => {
+            const { handle, takeQuota, fetchFn } = setup();
+
+            await handle(post(VALID));
+
+            expect(takeQuota).toHaveBeenCalledWith('user-jwt', 80);
+            expect(takeQuota.mock.invocationCallOrder[0]).toBeLessThan(fetchFn.mock.invocationCallOrder[0]);
+        });
+
+        it.each([
+            ['5', 5],
+            ['0', 80],
+            ['-3', 80],
+            ['2.5', 80],
+            ['lots', 80]
+        ])('reads AI_DAILY_LIMIT %s as %i', async (setting, limit) => {
+            const { handle, takeQuota } = setup({ env: { ...ENV, AI_DAILY_LIMIT: setting } });
+
+            await handle(post(VALID));
+
+            expect(takeQuota).toHaveBeenCalledWith('user-jwt', limit);
+        });
+
+        it('answers 429 without calling the model once the limit is reached', async () => {
+            const { handle, fetchFn } = setup({ quota: async () => -1 });
+
+            const response = await handle(post(VALID));
+
+            expect(response.status).toBe(429);
+            expect(await response.json()).toEqual({ error: 'AI limit for today is reached' });
+            expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://dobryizuk.github.io');
+            expect(fetchFn).not.toHaveBeenCalled();
+        });
+
+        it('passes remaining 0 through for the last request of the day', async () => {
+            const { handle } = setup({ quota: async () => 0 });
+
+            const response = await handle(post(VALID));
+
+            expect(response.status).toBe(200);
+            expect((await response.json()).remaining).toBe(0);
+        });
+
+        it('answers 500 without calling the model when the quota check fails', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const { handle, fetchFn } = setup({ quota: async () => { throw new Error('function take_ai_quota does not exist'); } });
+
+            const response = await handle(post(VALID));
+
+            expect(response.status).toBe(500);
+            expect(await response.json()).toEqual({ error: 'AI limit check failed' });
+            expect(fetchFn).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['a bad request', { original: 'lantern', fields: ['etymology'] }, ENV],
+            ['an AI key that is not set', VALID, {}]
+        ])('takes no quota for %s', async (_, body, env) => {
+            const { handle, takeQuota } = setup({ env });
+
+            await handle(post(body));
+
+            expect(takeQuota).not.toHaveBeenCalled();
+        });
     });
 
     it.each([
@@ -198,5 +297,39 @@ describe('enrich: request handler', () => {
         expect(response.status).toBe(502);
         expect(await response.json()).toEqual({ error: message });
         expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://dobryizuk.github.io');
+    });
+});
+
+describe('AI quota migration', () => {
+    const dir = path.resolve(__dirname, '../../supabase/migrations');
+    const file = readdirSync(dir).find(name => /^\d{14}_ai_quota\.sql$/.test(name));
+    const sql = file ? readFileSync(path.join(dir, file), 'utf8').toLowerCase().replace(/\s+/g, ' ') : '';
+
+    it('exists with a timestamped name', () => {
+        expect(file).toBeDefined();
+    });
+
+    it('creates ai_usage keyed by user and day, with RLS on and no write policy', () => {
+        expect(sql).toContain('create table public.ai_usage');
+        expect(sql).toContain('references auth.users');
+        expect(sql).toContain('primary key (user_id, day)');
+        expect(sql).toContain('alter table public.ai_usage enable row level security');
+        expect(sql).toMatch(/create policy [^;]* for select /);
+        expect(sql).not.toMatch(/create policy [^;]* for (insert|update|delete|all)/);
+    });
+
+    it('takes quota in a security definer function with a fixed search_path, for auth.uid() and UTC days only', () => {
+        expect(sql).toContain('function public.take_ai_quota(daily_limit int)');
+        expect(sql).toContain('security definer');
+        expect(sql).toContain("set search_path = ''");
+        expect(sql).toContain('auth.uid()');
+        expect(sql).toContain("at time zone 'utc'");
+        expect(sql).toContain('return -1');
+    });
+
+    it('lets only signed-in users run it', () => {
+        expect(sql).toContain('revoke all on function public.take_ai_quota(int) from public, anon');
+        expect(sql).toContain('grant execute on function public.take_ai_quota(int) to authenticated');
+        expect(sql).not.toContain('service_role');
     });
 });

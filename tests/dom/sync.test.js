@@ -660,7 +660,7 @@ describe('Sync triggers, sign-in and sign-out', () => {
         vi.useRealTimers();
     });
 
-    it('hands out the session token for Fill with AI, and null when signed out', async () => {
+    it('hands out the session token for AI fill, and null when signed out', async () => {
         const server = createServer();
         const signedIn = createDevice({ server });
         const signedOut = createDevice({ server, user: null });
