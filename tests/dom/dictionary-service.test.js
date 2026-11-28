@@ -17,6 +17,13 @@ function routedFetch(routes) {
   });
 }
 
+// Requests that wait in `pending` until the test answers them, to see which are in flight together
+function holdRequests() {
+  const pending = [];
+  const hold = (url) => new Promise(resolve => pending.push({ resolve, url }));
+  return { pending, hold };
+}
+
 describe('DictionaryService.lookupWord', () => {
   let createDictionaryService;
   let warn;
@@ -85,6 +92,73 @@ describe('DictionaryService.lookupWord', () => {
     expect(warn).toHaveBeenCalledWith('Dictionary API failed:', 'offline');
     expect(warn).toHaveBeenCalledWith('Datamuse API failed:', 'offline');
     expect(warn).toHaveBeenCalledWith('Wiktionary API failed:', 'offline');
+  });
+
+  describe('phrase transcription', () => {
+    const WORD_IPA = { to: '/tə/', take: '[teɪk]', something: '/ˈsʌmθɪŋ/' };
+    const NO_IPA = { parse: { wikitext: 'no pronunciation' } };
+    const wordOf = (url) => decodeURIComponent(/entries\/en\/([^?]+)/.exec(url)?.[1] ?? '');
+
+    // dictionaryapi.dev knows the single words in `known`, Wiktionary knows none
+    const phraseFetch = (known) => routedFetch({
+      'dictionaryapi.dev': (url) => {
+        const ipa = known[wordOf(url)];
+        return ipa ? json([{ word: wordOf(url), phonetic: ipa, meanings: [] }]) : json({}, false, 404);
+      },
+      'datamuse.com': () => json([]),
+      'wiktionary.org': () => json(NO_IPA)
+    });
+
+    it("joins the words' transcriptions, each stripped of its marks, inside one pair of slashes", async () => {
+      const result = await lookup(phraseFetch(WORD_IPA), 'To take  something');
+
+      expect(result.phonetic).toBe('/tə teɪk ˈsʌmθɪŋ/');
+    });
+
+    it('fetches the words in parallel', async () => {
+      const { pending, hold } = holdRequests();
+      const fetch = vi.fn((url) => /entries\/en\/(to|take|something)$/.test(url) ? hold(url) : phraseFetch({})(url));
+      const lookupDone = lookup(fetch, 'to take something');
+
+      await vi.waitFor(() => expect(pending).toHaveLength(3));
+      pending.forEach(({ resolve, url }) => resolve(json([{ phonetic: WORD_IPA[wordOf(url)] }])));
+
+      expect((await lookupDone).phonetic).toBe('/tə teɪk ˈsʌmθɪŋ/');
+    });
+
+    it('falls back to Wiktionary for a single word of the phrase', async () => {
+      const fetch = routedFetch({
+        'dictionaryapi.dev': (url) => wordOf(url) === 'to' ? json([{ phonetic: '/tə/' }]) : json({}, false, 404),
+        'datamuse.com': () => json([]),
+        'wiktionary.org': (url) => json(url.includes('page=take&') ? { parse: { wikitext: '{{IPA|en|/teɪk/}}' } } : NO_IPA)
+      });
+
+      expect((await lookup(fetch, 'to take')).phonetic).toBe('/tə teɪk/');
+    });
+
+    it('gives no transcription when one word has none', async () => {
+      const result = await lookup(phraseFetch({ to: '/tə/', take: '/teɪk/' }), 'to take something');
+
+      expect(result.phonetic).toBe('');
+    });
+
+    it("prefers the whole phrase's own transcription", async () => {
+      const fetch = routedFetch({
+        'dictionaryapi.dev': () => json({}, false, 404),
+        'datamuse.com': () => json([]),
+        'wiktionary.org': () => json({ parse: { wikitext: '{{IPA|en|/ˈbɹeɪk ði ˈaɪs/}}' } })
+      });
+
+      expect((await lookup(fetch, 'break the ice')).phonetic).toBe('/ˈbɹeɪk ði ˈaɪs/');
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('leaves a single word without a transcription unchanged', async () => {
+      const fetch = phraseFetch({});
+
+      expect((await lookup(fetch, 'zzqx')).phonetic).toBe('');
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
   });
 
   it('handles a Wiktionary page without English IPA', async () => {

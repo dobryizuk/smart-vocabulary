@@ -5,6 +5,7 @@
 // Global state is provided by AppState (see js/app-state.js)
 
 const WordList = require('./word-list.js');
+const { findAnswerHints } = require('./answer-hints.js');
 
 // ============================================================================
 // UI MANAGEMENT FUNCTIONS
@@ -49,6 +50,8 @@ function showStatsView(view) {
 }
 
 const FORM_FIELD_IDS = ['originalWord', 'translation', 'wordDefinition', 'wordPhonetic', 'wordSynonyms', 'wordExamples'];
+// Fields an exercise shows before the answer; examples and synonyms come only after it
+const PROMPT_FIELD_IDS = ['translation', 'wordDefinition'];
 const HIGHLIGHT_CLASS = 'word-card--new';
 
 function setFormValues(values = {}) {
@@ -59,7 +62,8 @@ function setFormValues(values = {}) {
     updateFormControls();
 }
 
-// The clear button shows while any field has content, the speaker while there is a word to pronounce
+// The clear button shows while any field has content, the speaker while there is a word to pronounce;
+// the prompt fields are checked for words that give the answer away
 function updateFormControls() {
     const hasContent = FORM_FIELD_IDS.some(id => document.getElementById(id)?.value.trim());
     const hasWord = Boolean(document.getElementById('originalWord')?.value.trim());
@@ -67,6 +71,18 @@ function updateFormControls() {
     const speakButton = document.querySelector('[data-testid="speak-original-btn"]');
     if (clearButton) clearButton.hidden = !hasContent;
     if (speakButton) speakButton.hidden = !hasWord;
+    PROMPT_FIELD_IDS.forEach(updateAnswerHint);
+}
+
+// A flagged field still saves: the flag only warns that the exercise prompt would show the answer
+function updateAnswerHint(fieldId) {
+    const field = document.getElementById(fieldId);
+    const hint = document.getElementById(`${fieldId}Hint`);
+    if (!field || !hint) return;
+    const words = findAnswerHints(document.getElementById('originalWord')?.value, field.value);
+    field.classList.toggle('form-control--warn', words.length > 0);
+    hint.hidden = words.length === 0;
+    hint.textContent = words.length > 0 ? `Gives away the answer: ${words.join(', ')}` : '';
 }
 
 function setLookupPending(pending) {

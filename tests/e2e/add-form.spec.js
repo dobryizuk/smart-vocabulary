@@ -139,6 +139,29 @@ test.describe('Add form', () => {
     await expect(page.getByTestId('clear-form-btn')).toBeHidden();
   });
 
+  test('a definition containing the word is flagged, and the word still saves', async ({ page }) => {
+    const definition = page.getByRole('textbox', { name: /definition/i });
+    const hint = page.getByTestId('wordDefinition-hint');
+    await page.getByTestId('original-word-input').fill('denounced');
+    await expect(hint).toBeHidden();
+
+    await definition.fill("Past tense of 'denounce' - to publicly declare to be wrong or evil");
+
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText('Gives away the answer: denounce');
+    await expect(definition).toHaveClass(/form-control--warn/);
+    await expect(definition).toHaveAccessibleDescription('Gives away the answer: denounce');
+
+    await page.getByRole('textbox', { name: /translation/i }).fill('осудил');
+    await page.getByTestId('save-word-btn').click();
+
+    await expect(page.locator('text=Word added successfully')).toBeVisible();
+    await expect(page.locator('[data-testid="word-group-due"] .word-card').first()).toContainText('denounced');
+    await page.getByTestId('add-tab-btn').click();
+    await expect(hint).toBeHidden();
+    await expect(definition).not.toHaveClass(/form-control--warn/);
+  });
+
   test('a duplicate stays on Add', async ({ page }) => {
     await page.getByTestId('original-word-input').fill('anchor');
     await page.getByRole('textbox', { name: /translation/i }).fill('якорь');

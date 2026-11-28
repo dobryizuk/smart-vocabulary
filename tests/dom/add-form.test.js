@@ -14,7 +14,9 @@ function mountApp() {
           <button type="button" data-action="speak-original-word" data-testid="speak-original-btn" hidden></button>
         </div>
         <textarea id="wordDefinition"></textarea>
+        <p id="wordDefinitionHint" hidden></p>
         <input type="text" id="translation">
+        <p id="translationHint" hidden></p>
         <input type="text" id="wordSynonyms">
         <textarea id="wordExamples"></textarea>
         <div id="saveButtons"></div>
@@ -192,6 +194,62 @@ describe('Add form', () => {
     });
   });
 
+  describe('answer hint', () => {
+    const definitionHint = () => document.getElementById('wordDefinitionHint');
+    const isFlagged = (id) => document.getElementById(id).classList.contains('form-control--warn');
+
+    it('flags a definition that gives the answer away and clears once it does not', () => {
+      fillFields({ originalWord: 'denounced', wordDefinition: "Past tense of 'denounce'" });
+
+      expect(isFlagged('wordDefinition')).toBe(true);
+      expect(definitionHint().hidden).toBe(false);
+      expect(definitionHint().textContent).toBe('Gives away the answer: denounce');
+
+      fillFields({ wordDefinition: 'To publicly declare to be wrong' });
+
+      expect(isFlagged('wordDefinition')).toBe(false);
+      expect(definitionHint().hidden).toBe(true);
+      expect(definitionHint().textContent).toBe('');
+    });
+
+    it('flags the translation but never the examples or synonyms', () => {
+      fillFields({ originalWord: 'lantern', translation: 'lantern фонарь', wordExamples: 'A lantern', wordSynonyms: 'lanterns' });
+
+      expect(isFlagged('translation')).toBe(true);
+      expect(document.getElementById('translationHint').textContent).toBe('Gives away the answer: lantern');
+      expect(isFlagged('wordDefinition')).toBe(false);
+    });
+
+    it('clears when the original word changes or is emptied', () => {
+      fillFields({ originalWord: 'denounced', wordDefinition: 'denounce' });
+      fillFields({ originalWord: 'accuse' });
+      expect(isFlagged('wordDefinition')).toBe(false);
+
+      fillFields({ originalWord: 'denounced' });
+      expect(isFlagged('wordDefinition')).toBe(true);
+      fillFields({ originalWord: '' });
+      expect(definitionHint().hidden).toBe(true);
+    });
+
+    it('shows for a word opened for editing', () => {
+      window.SV.DataManager.vocabulary.push({ ...savedWord('denounced', '2026-02-01T00:00:00.000Z'), definition: 'Past tense of denounce' });
+
+      window.SV.AppMain.editWord('denounced');
+
+      expect(isFlagged('wordDefinition')).toBe(true);
+    });
+
+    it('does not block Save, and the saved form is cleared of the flag', () => {
+      fillFields({ ...fields, originalWord: 'denounced', wordDefinition: 'Past tense of denounce' });
+
+      byTestId('save-word-btn').click();
+
+      expect(window.SV.DataManager.vocabulary.map(word => word.original)).toContain('denounced');
+      expect(isFlagged('wordDefinition')).toBe(false);
+      expect(definitionHint().hidden).toBe(true);
+    });
+  });
+
   describe('Lookup', () => {
     const lookupButton = () => byTestId('dictionary-lookup-btn');
     let finishLookup;
@@ -232,6 +290,15 @@ describe('Add form', () => {
       expect(document.getElementById('originalWord').readOnly).toBe(false);
       expect(byTestId('save-word-btn').disabled).toBe(false);
       expect(byTestId('speak-original-btn').hidden).toBe(false);
+    });
+
+    it('flags a looked-up definition that gives the answer away', async () => {
+      lookupButton().click();
+      finishLookup({ translation: 'красивый', definition: 'Full of beauty; beautifully made', phonetic: '', synonyms: [], examples: [] });
+      await vi.waitFor(() => expect(lookupButton().disabled).toBe(false));
+
+      expect(document.getElementById('wordDefinition').classList.contains('form-control--warn')).toBe(true);
+      expect(document.getElementById('wordDefinitionHint').textContent).toBe('Gives away the answer: beautifully');
     });
 
     it('restores the button and the fields on error', async () => {

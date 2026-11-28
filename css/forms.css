@@ -196,6 +196,17 @@
     box-shadow: 0 0 0 4px var(--ui-accent-soft);
 }
 
+/* A prompt field that gives the answer away: a warning, never a block */
+#add-tab .form-control.form-control--warn {
+    border-color: var(--ui-warn-text);
+}
+
+.answer-hint {
+    margin: 6px 4px 0;
+    font-size: 0.8125rem;
+    color: var(--ui-warn-text);
+}
+
 #originalWord {
     height: 56px;
     font-size: 1.1875rem;

@@ -49,6 +49,19 @@ function createDictionaryService(context) {
         }
     }
 
+    async function fetchWordPhonetic(word) {
+        return entryPhonetic(await fetchDictionaryEntry(word)) || fetchWiktionaryIpa(word);
+    }
+
+    // A phrase without a transcription of its own: its words' transcriptions, or none if one is missing
+    async function fetchPhrasePhonetic(phrase) {
+        const words = phrase.split(/\s+/);
+        if (words.length < 2) return null;
+        const parts = await Promise.all(words.map(fetchWordPhonetic));
+        if (parts.some(part => !part)) return null;
+        return `/${parts.map(stripPhoneticMarks).join(' ')}/`;
+    }
+
     async function lookupWord(word) {
         const cleanWord = word.toLowerCase().trim();
         const [entry, commonDefinition] = await Promise.all([
@@ -58,8 +71,20 @@ function createDictionaryService(context) {
 
         const result = parseApiResponse(entry, cleanWord);
         if (commonDefinition) result.definition = commonDefinition;
-        if (!result.phonetic) result.phonetic = (await fetchWiktionaryIpa(cleanWord)) || '';
+        if (!result.phonetic) {
+            result.phonetic = (await fetchWiktionaryIpa(cleanWord)) || (await fetchPhrasePhonetic(cleanWord)) || '';
+        }
         return result;
+    }
+
+    // "/tə/" or "[tə]" -> "tə"
+    function stripPhoneticMarks(phonetic) {
+        return phonetic.replace(/[/[\]]/g, '').trim();
+    }
+
+    function entryPhonetic(data) {
+        const entry = Array.isArray(data) ? data[0] : null;
+        return entry?.phonetic || entry?.phonetics?.find(p => p.text)?.text || '';
     }
 
     function parseApiResponse(data, word) {
@@ -70,11 +95,6 @@ function createDictionaryService(context) {
         const entry = data[0];
         const meanings = entry.meanings || [];
         
-        // Extract phonetic
-        const phonetic = entry.phonetic || 
-            entry.phonetics?.find(p => p.text)?.text || 
-            '';
-
         // Extract definition (first noun, verb, or adjective meaning)
         const mainMeaning = meanings.find(m => ['noun', 'verb', 'adjective', 'adverb'].includes(m.partOfSpeech));
         const definition = mainMeaning?.definitions?.[0]?.definition || '';
@@ -100,7 +120,7 @@ function createDictionaryService(context) {
 
         return {
             word: entry.word,
-            phonetic: phonetic,
+            phonetic: entryPhonetic(data),
             definition,
             examples: examples.slice(0, 5),
             synonyms: synonyms.slice(0, 5),
@@ -147,8 +167,8 @@ function createDictionaryService(context) {
             warn('MyMemory API failed:', error.message);
         }
 
-        // Final fallback
-        return `перевод слова "${originalWord}"`;
+        // Both services failed: the field stays empty for the user to fill
+        return '';
     }
 
     async function lookupWithTranslation(word) {
