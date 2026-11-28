@@ -87,7 +87,7 @@ function initializeComponents() {
     // Initialize form buttons
     const formButtons = document.getElementById('formButtons');
     if (formButtons) {
-        formButtons.innerHTML = window.SV?.UIComponents?.createButton?.(`${icon('sparkles', 18)}Fill`, 'fill-form', 'primary', false, '', '', '', 'fill-btn') || '';
+        formButtons.innerHTML = window.SV?.UIComponents?.createButton?.(`${icon('sparkles', 18)}Fill`, 'fill-form', 'primary', false, '', '', 'btn--icon-lead', 'fill-btn') || '';
         window.SV?.AppMain?.updateAiControls?.();
     }
     

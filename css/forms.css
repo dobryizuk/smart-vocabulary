@@ -305,3 +305,16 @@
 #formButtons .btn {
     width: 100%;
 }
+
+/* A leading icon hangs left of a centred label: an empty box of the icon's size on the right balances it */
+.btn--icon-lead {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn--icon-lead::after {
+    content: '';
+    width: 18px;
+}
