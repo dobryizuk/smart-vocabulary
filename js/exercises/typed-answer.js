@@ -1,7 +1,7 @@
 // ============================================================================
 // TYPED ANSWER: what writing and listening share — the word is typed into a field
-// under the card; hints type its first letters, Check tints the field and marks
-// the mistakes letter by letter, then reveals the answer
+// under the card, which grows with a long phrase; hints type its first letters, Check tints
+// the field and marks the mistakes letter by letter, then reveals the answer
 // ============================================================================
 
 const { escapeHtml, createButton, createLabeledTextInput } = require('../ui-components.js');
@@ -142,9 +142,10 @@ function hintButtonText(remaining, used) {
     return used === 0 ? 'Hint' : `Hint (${remaining} left)`;
 }
 
-// What the card's chip calls the answer
-function answerKind(original) {
-    return /\s/.test(original.trim()) ? 'phrase' : 'word';
+// The field is as tall as its text, so a long phrase stays in view while typed and after Check
+function fitAnswerField(field) {
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
 }
 
 function showAnswerHint() {
@@ -157,6 +158,7 @@ function showAnswerHint() {
     const used = Math.min(window.SV.AppState.reverseHintCount + 1, maxHints);
     window.SV.AppState.reverseHintCount = used;
     input.value = getHintPrefix(answer, used);
+    fitAnswerField(input);
 
     const hintBtn = document.getElementById('hintReverseButton');
     if (hintBtn) {
@@ -194,6 +196,8 @@ function showTypedAnswerScreen({ task, cardHtml, checkAction }) {
             </div>
         `
     });
+    const field = document.getElementById('reverseTranslationInput');
+    field.addEventListener('input', () => fitAnswerField(field));
     scheduleOnScreen(focusAnswerInput, FOCUS_DELAY_MS);
 }
 
@@ -243,7 +247,6 @@ function checkTypedAnswer(revealAnswer) {
 }
 
 module.exports = {
-    answerKind,
     showTypedAnswerScreen,
     showAnswerHint,
     checkTypedAnswer,

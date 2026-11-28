@@ -34,6 +34,14 @@ const WordBuilder = require('../../js/word-builder.js');
 const ratingButtons = () => [...document.querySelectorAll('.difficulty-btn')];
 const enabledRatings = () => ratingButtons().filter((button) => !button.disabled).map((button) => button.dataset.difficulty);
 
+// The build card of a word last rated OK in recognition
+function showBuild(original) {
+  const word = { original, translation: 't', repetition: 2, easeFactor: 2.5, reviewHistory: [{ difficulty: 'easy', exerciseType: 'regular' }] };
+  window.SV.AppState.currentLearningWord = word;
+  window.SV.AppState.learningSession = [word];
+  LS.showLearningCard();
+}
+
 // Sound on and a stored natural voice clip for every word, so the listening stage is open
 function stubListening({ soundOn = true, hasClip = () => true } = {}) {
   window.SV.SpeechManager = { speechSettings: { enabled: soundOn, autoPlay: false }, speakWord: vi.fn() };
@@ -411,8 +419,8 @@ describe('Repeat of a word rated Hard (C35)', () => {
 
     expect(current().reviewHistory.at(-1)).toMatchObject({ difficulty: 'hard', exerciseType: 'listen' });
     expect(document.querySelector('.build-slots')).toBeTruthy();
-    Build.placeBuildLetter('a');
-    Build.placeBuildLetter('b');
+    Build.placeBuildTile('a');
+    Build.placeBuildTile('b');
     Build.checkBuildAnswer();
     expect(ratingButtons()).toHaveLength(0);
     expect(nextButton()).toBeTruthy();
@@ -464,8 +472,8 @@ describe('Repeat of a word rated Hard (C35)', () => {
     LS.markDifficulty('hard');
     expect(current().currentExerciseType).toBe('build');
 
-    Build.placeBuildLetter('b');
-    Build.placeBuildLetter('a');
+    Build.placeBuildTile('b');
+    Build.placeBuildTile('a');
     Build.checkBuildAnswer();
     expect(document.querySelector('.build-feedback--wrong')).toBeTruthy();
     expect(ratingButtons()).toHaveLength(0);
@@ -703,7 +711,7 @@ describe('Strongest rating a checked answer allows', () => {
 describe('Rating cap of a built word', () => {
   // Letters to place in order; 'undo' takes the last one back
   const checked = (original, steps) => {
-    const built = steps.reduce((state, step) => (step === 'undo' ? WordBuilder.undoLetter(state) : WordBuilder.placeLetter(state, step)),
+    const built = steps.reduce((state, step) => (step === 'undo' ? WordBuilder.undoTile(state) : WordBuilder.placeTile(state, step)),
       WordBuilder.createBuildState(original));
     return WordBuilder.checkBuild(built, original);
   };
@@ -738,6 +746,30 @@ describe('Rating cap of a built word', () => {
     expect(capOf('hello', [...'olleh'])).toBe('hard');
   });
 
+  describe('built from word tiles: the tolerance counts words', () => {
+    const SIX_WORDS = "I couldn't care less about it";
+    const sixWords = ['I', "couldn't", 'care', 'less', 'about', 'it'];
+
+    it('allows every rating without mistakes', () => {
+      expect(capOf(SIX_WORDS, sixWords)).toBe('perfect');
+    });
+
+    it('allows up to Medium for one undone wrong word from 4 words, only Hard for two', () => {
+      expect(capOf(SIX_WORDS, ['care', 'undo', ...sixWords])).toBe('medium');
+      expect(capOf(SIX_WORDS, ['care', 'undo', 'it', 'undo', ...sixWords])).toBe('hard');
+    });
+
+    it('has no tolerance under 4 words, however many letters they have', () => {
+      const phrase = 'responsibility matters';
+      expect(capOf(phrase, ['responsibility', 'matters'])).toBe('perfect');
+      expect(capOf(phrase, ['matters', 'undo', 'responsibility', 'matters'])).toBe('hard');
+    });
+
+    it('allows only Hard for a wrong final order', () => {
+      expect(capOf(SIX_WORDS, ["couldn't", 'I', 'care', 'less', 'about', 'it'])).toBe('hard');
+    });
+  });
+
   it('caps the rating buttons after a wrong tile that was fixed', () => {
     const word = {
       original: 'hello', translation: 't', repetition: 2, easeFactor: 2.5,
@@ -747,12 +779,97 @@ describe('Rating cap of a built word', () => {
     window.SV.AppState.learningSession = [word];
     LS.showLearningCard();
 
-    Build.placeBuildLetter('o');
-    Build.undoBuildLetter();
-    [...'hello'].forEach(Build.placeBuildLetter);
+    Build.placeBuildTile('o');
+    Build.undoBuildTile();
+    [...'hello'].forEach(Build.placeBuildTile);
     Build.checkBuildAnswer();
 
     expect(document.querySelector('.build-feedback--correct').textContent).toBe(Screen.VERDICT_FEEDBACK.exact.text);
+    expect(enabledRatings()).toEqual(['hard', 'medium']);
+  });
+});
+
+describe('Task text of a phrase (C36)', () => {
+  const show = (original, exerciseType) => {
+    const word = { id: 'w1', original, translation: 't', repetition: 2, easeFactor: 2.5, reviewHistory: exerciseType ? [{ difficulty: 'easy', exerciseType }] : [] };
+    window.SV.AppState.currentLearningWord = word;
+    window.SV.AppState.learningSession = [word];
+    LS.showLearningCard();
+    return document.querySelector('.learning-prompt').textContent;
+  };
+
+  it('asks about a phrase in recognition and build, and about a word otherwise', () => {
+    expect(show('break the ice')).toBe('Do you know this phrase?');
+    expect(show('apple')).toBe('Do you know this word?');
+    expect(show('break the ice', 'regular')).toBe('Build the phrase');
+    expect(show('well-known', 'regular')).toBe('Build the word');
+  });
+
+  it('tells a phrase by its space', () => {
+    expect(Screen.answerKind(' apple ')).toBe('word');
+    expect(Screen.answerKind('give up')).toBe('phrase');
+  });
+});
+
+describe('Build card of a long phrase: word tiles (C36)', () => {
+  const PHRASE = 'The cat saw the dog, finally.';
+  const area = () => document.getElementById('buildArea');
+  const chip = () => document.querySelector('.build-card .exercise-card__chip').textContent;
+  const tile = (text) => document.querySelector(`.build-tile[data-arg="${text}"]`);
+  const slots = () => [...document.querySelectorAll('.build-slot')];
+  const slotsLabel = () => document.querySelector('.build-slots').getAttribute('aria-label');
+
+  it('counts words on the chip and marks the area as built from words', () => {
+    showBuild(PHRASE);
+    expect(chip()).toBe('6 words');
+    expect(area().dataset.unit).toBe('word');
+    expect(slots().map((slot) => slot.style.getPropertyValue('--size'))).toEqual(['3', '3', '3', '3', '3', '1', '7', '1']);
+    expect(slots().filter((slot) => slot.classList.contains('build-slot--fixed')).map((slot) => slot.textContent)).toEqual([',', '.']);
+  });
+
+  it('keeps letters on the chip of a short answer', () => {
+    showBuild('let me out');
+    expect(chip()).toBe('8 letters');
+    expect(area().dataset.unit).toBe('letter');
+    showBuild('a');
+    expect(chip()).toBe('1 letter');
+  });
+
+  it('shows one tile per word in the case of the answer, with a count for a repeated word', () => {
+    showBuild(PHRASE);
+    const tiles = [...document.querySelectorAll('.build-tile')];
+    expect(tiles.map((el) => el.dataset.arg).sort()).toEqual(['The', 'cat', 'dog', 'finally', 'saw'].sort());
+    expect(tile('The').querySelector('.build-tile__count').textContent).toBe('2');
+    expect(tile('The').getAttribute('aria-label')).toBe('The, 2 left');
+  });
+
+  it('places words in the slots in place, the right ones in the case of the answer', () => {
+    showBuild(PHRASE);
+    const before = { slots: slots(), the: tile('The') };
+
+    ['The', 'cat', 'saw', 'The'].forEach(Build.placeBuildTile);
+
+    slots().forEach((slot, index) => expect(slot).toBe(before.slots[index]));
+    expect(tile('The')).toBe(before.the);
+    expect(before.the.disabled).toBe(true);
+    expect(slots().slice(0, 4).map((slot) => slot.textContent)).toEqual(['The', 'cat', 'saw', 'the']);
+    expect(slotsLabel()).toBe('Your answer: The cat saw the , .');
+  });
+
+  it('marks a wrong word, takes it back with Undo and still caps the rating at Medium', () => {
+    showBuild(PHRASE);
+    Build.placeBuildTile('cat');
+    expect(slots()[0].className).toBe('build-slot build-slot--wrong');
+    expect(slots()[0].textContent).toBe('cat');
+    Build.undoBuildTile();
+    expect(slots()[0].className).toBe('build-slot build-slot--active');
+    expect(tile('cat').disabled).toBe(false);
+
+    ['The', 'cat', 'saw', 'The', 'dog', 'finally'].forEach(Build.placeBuildTile);
+    expect(slotsLabel()).toBe(`Your answer: ${PHRASE}`);
+    Build.checkBuildAnswer();
+
+    expect(document.querySelector('.build-feedback--correct')).toBeTruthy();
     expect(enabledRatings()).toEqual(['hard', 'medium']);
   });
 });
@@ -833,6 +950,33 @@ describe('Writing exercise check', () => {
     expect(document.getElementById('checkReverseButton').dataset.action).toBe('check-reverse');
     expect(document.querySelector('#learningContent [onclick], #learningContent [oninput], #learningContent [onkeypress]')).toBeNull();
     expect(input().dataset.enterButton).toBe('checkReverseButton');
+  });
+
+  it('types the answer into a one-row text area that keeps the iOS typing attributes', () => {
+    start('hello');
+    expect(input().tagName).toBe('TEXTAREA');
+    expect(input().rows).toBe(1);
+    expect(['autocomplete', 'autocorrect', 'autocapitalize', 'spellcheck'].map((name) => input().getAttribute(name)))
+      .toEqual(['off', 'off', 'off', 'false']);
+  });
+
+  it('grows with what is typed and with a hint', () => {
+    start('take something for granted');
+    const field = input();
+    let contentHeight = 60;
+    Object.defineProperty(field, 'scrollHeight', { get: () => contentHeight });
+    Object.defineProperty(field, 'offsetHeight', { get: () => 4 });
+    Object.defineProperty(field, 'clientHeight', { get: () => 0 });
+
+    contentHeight = 116;
+    field.value = 'take something for granted, and then some';
+    field.dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(field.style.height).toBe('120px');
+
+    contentHeight = 56;
+    TypedAnswer.showAnswerHint();
+    expect(field.value).toBe('t');
+    expect(field.style.height).toBe('60px');
   });
 
   it('tints the field for a right answer and tells screen readers, without a visible verdict', () => {
@@ -1246,8 +1390,8 @@ describe('Session resume and restart', () => {
     expect(document.querySelector('.difficulty-buttons')).toBeNull();
     expect(document.querySelector('[data-action="build-check"]').disabled).toBe(true);
 
-    Build.placeBuildLetter('a');
-    Build.placeBuildLetter('b');
+    Build.placeBuildTile('a');
+    Build.placeBuildTile('b');
     expect(document.querySelector('[data-action="build-check"]').disabled).toBe(false);
     Build.checkBuildAnswer();
 
@@ -1271,12 +1415,12 @@ describe('Session resume and restart', () => {
     expect(badge('a').textContent).toBe('2');
     expect(badge('m')).toBeNull();
 
-    Build.placeBuildLetter('l');
+    Build.placeBuildTile('l');
     expect(badge('l')).toBeNull();
     expect(tile('l').disabled).toBe(false);
     expect(tile('l').getAttribute('aria-label')).toBe('l, 1 left');
 
-    Build.placeBuildLetter('l');
+    Build.placeBuildTile('l');
     expect(badge('l')).toBeNull();
     expect(tile('l').disabled).toBe(true);
     expect(tile('l').getAttribute('aria-label')).toBe('l, 0 left');
@@ -1304,8 +1448,8 @@ describe('Session resume and restart', () => {
     window.SV.AppState.learningSession = [word];
     LS.showLearningCard();
 
-    Build.placeBuildLetter('b');
-    Build.placeBuildLetter('a');
+    Build.placeBuildTile('b');
+    Build.placeBuildTile('a');
     Build.checkBuildAnswer();
 
     expect(document.querySelector('.build-feedback--wrong').textContent).toBe(Screen.VERDICT_FEEDBACK.wrong.text);
@@ -1314,12 +1458,6 @@ describe('Session resume and restart', () => {
   });
 
   describe('build area updates in place (C31: a rebuilt area threw the scrolled screen back up)', () => {
-    const showBuild = (original) => {
-      const word = { original, translation: 't', repetition: 2, easeFactor: 2.5, reviewHistory: [{ difficulty: 'easy', exerciseType: 'regular' }] };
-      window.SV.AppState.currentLearningWord = word;
-      window.SV.AppState.learningSession = [word];
-      LS.showLearningCard();
-    };
     const area = () => document.getElementById('buildArea');
     const tile = (letter) => document.querySelector(`.build-tile[data-arg="${letter}"]`);
     const slots = () => [...document.querySelectorAll('.build-slot')];
@@ -1330,8 +1468,8 @@ describe('Session resume and restart', () => {
       showBuild('a llama');
       const before = { slotsEl: document.querySelector('.build-slots'), slots: slots(), l: tile('l'), a: tile('a'), undo: control('build-undo'), check: control('build-check') };
 
-      Build.placeBuildLetter('a');
-      Build.placeBuildLetter('l');
+      Build.placeBuildTile('a');
+      Build.placeBuildTile('l');
 
       expect(document.querySelector('.build-slots')).toBe(before.slotsEl);
       expect(slots()).toEqual(before.slots);
@@ -1348,7 +1486,7 @@ describe('Session resume and restart', () => {
       expect(before.slotsEl.getAttribute('aria-label')).toBe('Your answer: a l');
       expect(before.undo.disabled).toBe(false);
 
-      Build.undoBuildLetter();
+      Build.undoBuildTile();
       expect(tile('l')).toBe(before.l);
       expect(before.l.querySelector('.build-tile__count').textContent).toBe('2');
       expect(before.l.getAttribute('aria-label')).toBe('l, 2 left');
@@ -1362,18 +1500,18 @@ describe('Session resume and restart', () => {
       const a = tile('a');
       expect(a.querySelector('.build-tile__count').textContent).toBe('2');
 
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('a');
       expect(a.querySelector('.build-tile__count')).toBeNull();
       expect(a.textContent).toBe('a');
       expect(a.getAttribute('aria-label')).toBe('a, 1 left');
       expect(a.disabled).toBe(false);
 
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('a');
       expect(tile('a')).toBe(a);
       expect(a.disabled).toBe(true);
       expect(a.getAttribute('aria-label')).toBe('a, 0 left');
 
-      Build.undoBuildLetter();
+      Build.undoBuildTile();
       expect(a.disabled).toBe(false);
       expect(a.getAttribute('aria-label')).toBe('a, 1 left');
     });
@@ -1384,16 +1522,16 @@ describe('Session resume and restart', () => {
       expect(undo.disabled).toBe(true);
       expect(check.disabled).toBe(true);
 
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('a');
       const after = nodes();
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('a');
       expect(nodes()).toEqual(after);
       expect(slots().map((slot) => slot.textContent)).toEqual(['a', '']);
 
-      Build.placeBuildLetter('b');
+      Build.placeBuildTile('b');
       expect(check.disabled).toBe(false);
-      Build.undoBuildLetter();
-      Build.undoBuildLetter();
+      Build.undoBuildTile();
+      Build.undoBuildTile();
       expect(undo.disabled).toBe(true);
       expect(check.disabled).toBe(true);
       expect(slots()[0].className).toBe('build-slot build-slot--active');
@@ -1402,8 +1540,8 @@ describe('Session resume and restart', () => {
     it('on Check keeps the slots, marks each letter and swaps the tiles and controls for the verdict', () => {
       showBuild('ab');
       const slotsBefore = slots();
-      Build.placeBuildLetter('b');
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('b');
+      Build.placeBuildTile('a');
 
       Build.checkBuildAnswer();
 
@@ -1417,7 +1555,7 @@ describe('Session resume and restart', () => {
 
     it('does nothing on Check before the word is complete', () => {
       showBuild('ab');
-      Build.placeBuildLetter('a');
+      Build.placeBuildTile('a');
       const html = area().innerHTML;
 
       Build.checkBuildAnswer();
@@ -1428,7 +1566,7 @@ describe('Session resume and restart', () => {
 
     it('shows a letter with markup in a slot and a tile as text', () => {
       showBuild('<b');
-      Build.placeBuildLetter('<');
+      Build.placeBuildTile('<');
       expect(slots()[0].textContent).toBe('<');
       expect(slots()[0].children).toHaveLength(0);
       expect(tile('<').textContent).toBe('<');

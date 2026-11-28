@@ -179,6 +179,14 @@ describe('Word Card Component', () => {
       expect(container.querySelector('.status-badge').textContent).toBe('New');
     });
 
+    it('says "1 repetition" in the singular and "2 repetitions" in the plural', () => {
+      const chipsOf = (repetition) => renderToDOM(createWordCard(createTestWord({ repetition }), 'compact', [], true)).textContent;
+
+      expect(chipsOf(1)).toContain('1 repetition');
+      expect(chipsOf(1)).not.toContain('1 repetitions');
+      expect(chipsOf(2)).toContain('2 repetitions');
+    });
+
     it('should have toggle button for expandable cards', () => {
       const word = createTestWord({
         definition: 'Test definition',

@@ -275,7 +275,7 @@ function createWordMetadata(word, progress) {
 
     const addRepetitionsItem = () => {
         if (!shouldAddItem(progress.repetitions !== undefined)) return;
-        pushItem(`${progress.repetitions} repetitions`);
+        pushItem(`${progress.repetitions} ${progress.repetitions === 1 ? 'repetition' : 'repetitions'}`);
     };
 
     // A word never reviewed has no date; its status (D14) already says it is new
@@ -465,9 +465,9 @@ function renderButton({ text, action, type = 'primary', disabled, id, style, cla
 }
 
 /**
- * Creates a labeled text input block
+ * Creates a labeled text field block: a one-row textarea that wraps a long answer
  * @param {Object} options
- * @param {string} options.inputId - ID for the input element
+ * @param {string} options.inputId - ID for the field
  * @param {string} options.label - Label text
  * @param {string} options.placeholder - Placeholder text
  * @param {string} options.enterButtonId - ID of the button that Enter in the input presses
@@ -483,8 +483,8 @@ function createLabeledTextInput({
     return `
         <div class="learning-input-block">
             <label for="${inputId}">${label}</label>
-            <input type="text" id="${inputId}" class="form-control" placeholder="${placeholder}"
-                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus${enterAttr}>
+            <textarea id="${inputId}" class="form-control" rows="1" placeholder="${placeholder}"
+                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus${enterAttr}></textarea>
             <div id="typingFeedback" class="sr-only" role="status" aria-live="polite"></div>
             <div id="typingDiff" class="typing-diff" aria-hidden="true"></div>
         </div>

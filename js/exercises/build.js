@@ -1,12 +1,12 @@
 // ============================================================================
-// BUILD: the word is built from letter tiles, Check marks each letter
+// BUILD: the answer is built from tiles (letters, or words for a long phrase), Check marks each one
 // ============================================================================
 
 const WordBuilder = require('../word-builder.js');
 const { escapeHtml } = require('../ui-components.js');
 const { secureShuffle } = require('../secure-shuffle.js');
 const {
-    currentWordPrompt, VERDICT_FEEDBACK, allowedTypoEdits, getMaxRating, showExerciseScreen, renderExerciseCard, revealCorrectAnswer
+    answerKind, currentWordPrompt, VERDICT_FEEDBACK, allowedTypoEdits, getMaxRating, showExerciseScreen, renderExerciseCard, revealCorrectAnswer
 } = require('./exercise-screen.js');
 
 const SLOT_RESULT_CLASS = { true: 'build-slot--right', false: 'build-slot--wrong' };
@@ -20,9 +20,14 @@ function buildSlotClass({ fixed, active, right }) {
 
 const buildSlotsLabel = (state) => `Your answer: ${WordBuilder.getBuiltText(state)}`;
 
+// A slot carries the length of its unit: a word slot is as wide as its word, so placing the right word does not move the tiles below
+function renderBuildSlot(slot) {
+    return `<span class="${buildSlotClass(slot)}" style="--size: ${slot.size};">${escapeHtml(slot.text)}</span>`;
+}
+
 function renderBuildSlots(state) {
     const wordsHtml = WordBuilder.getSlotView(state).map((word) => {
-        const slotsHtml = word.map((slot) => `<span class="${buildSlotClass(slot)}">${escapeHtml(slot.char)}</span>`).join('');
+        const slotsHtml = word.map(renderBuildSlot).join('');
         return `<span class="build-word" style="--letters: ${word.length};">${slotsHtml}</span>`;
     }).join('');
     return `<div class="build-slots" data-testid="build-slots" aria-label="${escapeHtml(buildSlotsLabel(state))}">${wordsHtml}</div>`;
@@ -32,18 +37,18 @@ function updateBuildSlots(slotsEl, state) {
     const slots = WordBuilder.getSlotView(state).flat();
     slotsEl.querySelectorAll('.build-slot').forEach((slotEl, index) => {
         slotEl.className = buildSlotClass(slots[index]);
-        slotEl.textContent = slots[index].char;
+        slotEl.textContent = slots[index].text;
     });
     slotsEl.setAttribute('aria-label', buildSlotsLabel(state));
 }
 
-// What a tile shows: its letter, how many are left in its label, and a badge while 2 or more are left
-function getTileView(state, { letter, total }) {
-    const left = WordBuilder.remainingCount(state, letter);
+// What a tile shows: its letter or word, how many are left in its label, and a badge while 2 or more are left
+function getTileView(state, { text, total }) {
+    const left = WordBuilder.remainingCount(state, text);
     const badge = left > 1 ? `<span class="build-tile__count" aria-hidden="true">${left}</span>` : '';
     return {
-        label: total > 1 ? `${letter}, ${left} left` : letter,
-        contentHtml: `${escapeHtml(letter)}${badge}`,
+        label: total > 1 ? `${text}, ${left} left` : text,
+        contentHtml: `${escapeHtml(text)}${badge}`,
         disabled: left === 0
     };
 }
@@ -51,7 +56,7 @@ function getTileView(state, { letter, total }) {
 function renderBuildTiles(state) {
     const tilesHtml = state.tiles.map((tile) => {
         const { label, contentHtml, disabled } = getTileView(state, tile);
-        return `<button type="button" class="build-tile" data-action="build-place" data-arg="${escapeHtml(tile.letter)}" aria-label="${escapeHtml(label)}"${disabled ? ' disabled' : ''}>${contentHtml}</button>`;
+        return `<button type="button" class="build-tile" data-action="build-place" data-arg="${escapeHtml(tile.text)}" aria-label="${escapeHtml(label)}"${disabled ? ' disabled' : ''}>${contentHtml}</button>`;
     }).join('');
     return `<div class="build-tiles">${tilesHtml}</div>`;
 }
@@ -104,40 +109,42 @@ function updateBuildArea() {
 
 function showBuildCard() {
     const AppState = window.SV.AppState;
-    const state = WordBuilder.createBuildState(AppState.currentLearningWord.original, secureShuffle);
+    const { original } = AppState.currentLearningWord;
+    const state = WordBuilder.createBuildState(original, secureShuffle);
     AppState.buildState = state;
-    const letters = WordBuilder.countLettersToBuild(state);
+    const units = WordBuilder.countUnitsToBuild(state);
 
     const { main, detail } = currentWordPrompt();
     showExerciseScreen({
-        task: 'Build the word',
+        task: `Build the ${answerKind(original)}`,
         cardHtml: renderExerciseCard({
             extraClass: 'build-card',
-            chip: `${letters} ${letters === 1 ? 'letter' : 'letters'}`,
+            chip: `${units} ${state.unit}${units === 1 ? '' : 's'}`,
             title: main,
             definition: detail
         }),
-        controlsHtml: `<div id="buildArea">${renderBuildSlots(state)}${renderBuildTiles(state)}${renderBuildControls(state)}</div>`
+        controlsHtml: `<div id="buildArea" data-unit="${state.unit}">${renderBuildSlots(state)}${renderBuildTiles(state)}${renderBuildControls(state)}</div>`
     });
 }
 
-function placeBuildLetter(letter) {
+function placeBuildTile(text) {
     const AppState = window.SV.AppState;
-    AppState.buildState = WordBuilder.placeLetter(AppState.buildState, letter);
+    AppState.buildState = WordBuilder.placeTile(AppState.buildState, text);
     updateBuildArea();
 }
 
-function undoBuildLetter() {
+function undoBuildTile() {
     const AppState = window.SV.AppState;
-    AppState.buildState = WordBuilder.undoLetter(AppState.buildState);
+    AppState.buildState = WordBuilder.undoTile(AppState.buildState);
     updateBuildArea();
 }
 
-// A checked build rated like a typed answer: wrong letters placed on the way count as typos even when undone
+// A checked build rated like a typed answer: wrong tiles placed on the way count as typos even when undone,
+// with the tolerance of an answer as long as the letters or words built
 function getBuildVerdict(state) {
     if (!state.correct) return 'wrong';
     if (state.mistakes === 0) return 'exact';
-    return state.mistakes <= allowedTypoEdits(WordBuilder.countLettersToBuild(state)) ? 'close' : 'wrong';
+    return state.mistakes <= allowedTypoEdits(WordBuilder.countUnitsToBuild(state)) ? 'close' : 'wrong';
 }
 
 function checkBuildAnswer() {
@@ -148,4 +155,4 @@ function checkBuildAnswer() {
     revealCorrectAnswer(getMaxRating(getBuildVerdict(AppState.buildState)));
 }
 
-module.exports = { showBuildCard, placeBuildLetter, undoBuildLetter, checkBuildAnswer, getBuildVerdict };
+module.exports = { showBuildCard, placeBuildTile, undoBuildTile, checkBuildAnswer, getBuildVerdict };

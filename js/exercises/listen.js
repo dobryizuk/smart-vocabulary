@@ -5,8 +5,8 @@
 
 const { escapeHtml } = require('../ui-components.js');
 const { icon } = require('../icons.js');
-const { scheduleAutoPlay, revealCorrectAnswer } = require('./exercise-screen.js');
-const { answerKind, showTypedAnswerScreen, checkTypedAnswer } = require('./typed-answer.js');
+const { answerKind, scheduleAutoPlay, revealCorrectAnswer } = require('./exercise-screen.js');
+const { showTypedAnswerScreen, checkTypedAnswer } = require('./typed-answer.js');
 
 function renderListenCard(original) {
     return `

@@ -220,8 +220,8 @@ const ACTION_HANDLERS = new Map(Object.entries({
     'show-answer-hint': () => window.SV?.LearningSession?.showAnswerHint?.(),
     'check-reverse': () => window.SV?.LearningSession?.checkReverseTranslation?.(),
     'check-listen': () => window.SV?.LearningSession?.checkListenAnswer?.(),
-    'build-place': (arg) => window.SV?.LearningSession?.placeBuildLetter?.(arg),
-    'build-undo': () => window.SV?.LearningSession?.undoBuildLetter?.(),
+    'build-place': (arg) => window.SV?.LearningSession?.placeBuildTile?.(arg),
+    'build-undo': () => window.SV?.LearningSession?.undoBuildTile?.(),
     'build-check': () => window.SV?.LearningSession?.checkBuildAnswer?.(),
     'show-tab': (arg) => { if (arg) window.SV?.AppMain?.showTab?.(arg); }
 }));
@@ -261,11 +261,13 @@ function wireEventHandlers() {
         container.addEventListener('input', (e) => {
             if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.updateFormControls?.();
         });
-        // Enter in a field presses the button the field names in data-enter-button
+        // Enter in a field presses the button the field names in data-enter-button, instead of a new line
         container.addEventListener('keydown', (e) => {
             if (e.key !== 'Enter' || e.isComposing) return;
             const buttonId = e.target.getAttribute?.('data-enter-button');
-            if (buttonId) document.getElementById(buttonId)?.click();
+            if (!buttonId) return;
+            e.preventDefault();
+            document.getElementById(buttonId)?.click();
         });
         markBound(container);
     }

@@ -3,12 +3,12 @@
 // ============================================================================
 
 const { createSpeakAction, createWordCard, createButtonGroup } = require('../ui-components.js');
-const { scheduleAutoPlay, currentWordPrompt, showExerciseScreen, showAnswer } = require('./exercise-screen.js');
+const { answerKind, scheduleAutoPlay, currentWordPrompt, showExerciseScreen, showAnswer } = require('./exercise-screen.js');
 
 function showRecognitionCard() {
     const word = window.SV.AppState.currentLearningWord;
     showExerciseScreen({
-        task: 'Do you know this word?',
+        task: `Do you know this ${answerKind(word.original)}?`,
         cardHtml: createWordCard(word, 'learning', [createSpeakAction(word.original)]),
         controlsHtml: `
             ${createButtonGroup([{ text: 'Show Answer', action: 'show-translation', type: 'primary', id: 'showAnswerButton' }])}

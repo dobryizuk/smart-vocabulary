@@ -117,3 +117,39 @@ test.describe('Writing exercise', () => {
     await expectEnabledRatings(page, ['hard']);
   });
 });
+
+test.describe('Writing a long phrase (C36)', () => {
+  const PHRASE = 'take something for granted and never look back again';
+
+  test.beforeEach(async ({ page }) => {
+    const words = [word('w2', PHRASE, 'принимать как должное', afterBuild)];
+    await page.addInitScript((seed) => {
+      if (!localStorage.getItem('vocabulary')) {
+        localStorage.setItem('vocabulary', JSON.stringify({ schemaVersion: 1, words: seed }));
+      }
+    }, words);
+    await page.goto('/');
+    await page.getByTestId('start-session-btn').click();
+    await expect(page.getByText('Write it in English')).toBeVisible();
+  });
+
+  // The whole text is in view: the field is as tall as its text, nothing is scrolled out of it
+  const fieldSize = (field) => field.evaluate((el) => ({ height: el.offsetHeight, hidden: el.scrollHeight - el.clientHeight }));
+
+  test('the field grows to show the whole typed phrase, before and after Check, and Enter adds no new line', async ({ page }) => {
+    const field = page.locator('#reverseTranslationInput');
+    const empty = await fieldSize(field);
+
+    await field.fill(PHRASE);
+    const typed = await fieldSize(field);
+    expect(typed.height).toBeGreaterThan(empty.height);
+    expect(typed.hidden).toBeLessThanOrEqual(0);
+
+    await field.press('Enter');
+    await expect(field).toHaveClass(/typing-input--success/);
+    await expect(field).toBeDisabled();
+    await expect(field).toHaveValue(PHRASE);
+    expect(await fieldSize(field)).toEqual(typed);
+    await expectEnabledRatings(page, ratings);
+  });
+});

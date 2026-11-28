@@ -7,7 +7,7 @@ const { createEmptyState } = require('./ui-components.js');
 const { secureShuffle } = require('./secure-shuffle.js');
 const { clearScreenTimeouts } = require('./exercises/exercise-screen.js');
 const { showRecognitionCard, showTranslation } = require('./exercises/recognition.js');
-const { showBuildCard, placeBuildLetter, undoBuildLetter, checkBuildAnswer } = require('./exercises/build.js');
+const { showBuildCard, placeBuildTile, undoBuildTile, checkBuildAnswer } = require('./exercises/build.js');
 const { showAnswerHint } = require('./exercises/typed-answer.js');
 const { showReverseTranslationCard, checkReverseTranslation } = require('./exercises/writing.js');
 const { showListenCard, checkListenAnswer } = require('./exercises/listen.js');
@@ -208,8 +208,8 @@ module.exports = {
     determineExerciseType,
     // The exercises' buttons (data-action handlers in app-init.js) reach them through the session
     showTranslation,
-    placeBuildLetter,
-    undoBuildLetter,
+    placeBuildTile,
+    undoBuildTile,
     checkBuildAnswer,
     showAnswerHint,
     checkReverseTranslation,

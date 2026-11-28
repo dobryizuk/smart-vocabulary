@@ -2,8 +2,8 @@
 // WRITING: the word is typed from its translation (the typed answer is in typed-answer.js)
 // ============================================================================
 
-const { currentWordPrompt, renderExerciseCard, revealCorrectAnswer } = require('./exercise-screen.js');
-const { answerKind, showTypedAnswerScreen, checkTypedAnswer } = require('./typed-answer.js');
+const { answerKind, currentWordPrompt, renderExerciseCard, revealCorrectAnswer } = require('./exercise-screen.js');
+const { showTypedAnswerScreen, checkTypedAnswer } = require('./typed-answer.js');
 
 function showReverseTranslationCard() {
     const { main, detail } = currentWordPrompt();

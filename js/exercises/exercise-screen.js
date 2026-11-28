@@ -37,6 +37,11 @@ function getWordPrompt(word, showDefinition) {
     return { label: 'Translation', main: word.translation, detail: word.definition };
 }
 
+// What the card calls the answer: a phrase when it has a space
+function answerKind(original) {
+    return /\s/.test(original.trim()) ? 'phrase' : 'word';
+}
+
 function currentWordPrompt() {
     const showDefinition = window.SV?.SessionSettings?.getShowDefinition?.() ?? false;
     return getWordPrompt(currentWord(), showDefinition);
@@ -146,6 +151,7 @@ module.exports = {
     scheduleOnScreen,
     clearScreenTimeouts,
     getWordPrompt,
+    answerKind,
     currentWordPrompt,
     speakCurrentWord,
     scheduleAutoPlay,
