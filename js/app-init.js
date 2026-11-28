@@ -90,7 +90,7 @@ function initializeComponents() {
         const UI = window.SV?.UIComponents;
         formButtons.innerHTML = UI?.createFlexContainer?.(
             UI.createButton('Lookup', 'lookup-in-dictionary', 'primary', false, '', '', '', 'dictionary-lookup-btn') +
-            UI.createButton('Fill with AI', 'fill-with-ai', 'secondary', true, '', '', '', 'ai-fill-btn'),
+            UI.createButton(`${icon('sparkles', 18)}Fill with AI`, 'fill-with-ai', 'secondary', true, '', '', 'btn--ai', 'ai-fill-btn'),
             'row',
             'flex-start',
             'center',

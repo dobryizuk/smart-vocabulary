@@ -219,16 +219,54 @@
     margin-bottom: 0;
 }
 
-.field-label .ai-pick {
+/* The "AI" pick is a small chip: muted when off, tinted with the accent when on */
+.ai-pick {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    gap: 4px;
     cursor: pointer;
 }
 
-.ai-pick input {
+.ai-pick__input {
+    position: absolute;
+    inset: 0;
     margin: 0;
-    accent-color: var(--ui-accent);
+    opacity: 0;
+    cursor: pointer;
+}
+
+.ai-pick__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px 3px 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ui-text-muted);
+    transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.ai-pick__chip svg {
+    width: 14px;
+    height: 14px;
+}
+
+.ai-pick__input:checked + .ai-pick__chip {
+    background: var(--ui-accent-soft);
+    border-color: transparent;
+    color: var(--ui-accent-text);
+}
+
+.ai-pick__input:focus-visible + .ai-pick__chip {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 35%, transparent);
+}
+
+.btn--ai {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 
 .form-note {
