@@ -14,6 +14,7 @@
     align-items: flex-start;
     padding: 6px 12px;
     z-index: 1000;
+    touch-action: none; /* taps only: a swipe from the tab bar moves nothing */
 }
 
 .tab-btn {
@@ -45,10 +46,12 @@
 }
 
 /* Tab Content */
+/* A tab's scroll stops at its ends instead of passing on to the page */
 .tab-content {
     display: none;
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--ui-bg);
 }
 

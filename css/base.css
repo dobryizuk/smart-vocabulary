@@ -6,7 +6,7 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    touch-action: manipulation; /* no double-tap zoom; pinch-zoom stays */
+    touch-action: pan-x pan-y; /* scrolling only: no pinch or double-tap zoom, the app is laid out for the phone */
 }
 
 /* Screens start below the status bar, where the system draws its own fade over scrolled content */
@@ -89,7 +89,13 @@ body {
     outline-offset: 2px;
 }
 
-/* Smooth scrolling */
+/* Smooth scrolling. The page itself never scrolls or bounces: only the tab's content does, so a swipe
+   that starts on the tab bar cannot drag the whole page and leave the content unable to scroll */
+html,
+body {
+    overscroll-behavior: none;
+}
+
 html {
     scroll-behavior: smooth;
 }
