@@ -8,12 +8,14 @@ const WordList = require('./word-list.js');
 const { findAnswerHints } = require('./answer-hints.js');
 const AiFill = require('./ai-fill.js');
 const { icon } = require('./icons.js');
+const Diagnostics = require('./diagnostics.js');
 
 // ============================================================================
 // UI MANAGEMENT FUNCTIONS
 // ============================================================================
 
 function showTab(tabName) {
+    Diagnostics.record('tab', { tab: tabName });
     // Safely toggle active classes if elements exist
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => btn.classList.remove('active'));
@@ -452,6 +454,7 @@ function deleteWord(id) {
 
             // Update UI
             window.SV?.AppMain?.renderWordList?.();
+            window.SV?.LearningSession?.refreshSessionWords?.();
             window.SV?.Statistics?.updateStats?.();
 
             window.SV?.debugLog?.('🗑️ Word deleted successfully:', wordToDelete.original);

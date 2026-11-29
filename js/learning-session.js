@@ -4,6 +4,8 @@
 // ============================================================================
 
 const { createEmptyState } = require('./ui-components.js');
+const { EXERCISE_STAGES, PASSED_RATINGS } = require('./spaced-repetition.js');
+const WordList = require('./word-list.js');
 const { secureShuffle } = require('./secure-shuffle.js');
 const { clearScreenTimeouts } = require('./exercises/exercise-screen.js');
 const { showRecognitionCard, showTranslation } = require('./exercises/recognition.js');
@@ -12,12 +14,7 @@ const { showAnswerHint } = require('./exercises/typed-answer.js');
 const { showReverseTranslationCard, checkReverseTranslation } = require('./exercises/writing.js');
 const { showListenCard, checkListenAnswer } = require('./exercises/listen.js');
 
-// Exercises in the order a word moves through them, by their name in the review history
-const EXERCISE_STAGES = ['regular', 'build', 'listen', 'reverse'];
 const SHOW_EXERCISE = { regular: showRecognitionCard, build: showBuildCard, listen: showListenCard, reverse: showReverseTranslationCard };
-
-// Ratings of the "OK" and "Easy" buttons
-const PASSED_RATINGS = ['easy', 'perfect'];
 
 // A third of the slots (rounded up) goes to new words, oldest added first; the rest to
 // reviewed words, oldest nextReview first. Whichever kind runs short, the other fills in.
@@ -107,6 +104,7 @@ function showLearningCard() {
         return;
     }
     clearScreenTimeouts();
+    window.SV.AppState.sessionWordIds.add(word.id);
     word.currentExerciseType = determineExerciseType(word);
     SHOW_EXERCISE[word.currentExerciseType]();
 }
@@ -168,11 +166,27 @@ function resetSessionState() {
     AppState.learningSession = [];
     AppState.sessionTotal = 0;
     AppState.repeatedWords = new Set();
+    AppState.sessionWordIds = new Set();
     AppState.currentLearningWord = null;
 }
 
+// The words of the session that just ended, as the Words tab shows them, read afresh so edits and deletions show
+function sessionWordsHtml() {
+    const vocabulary = window.SV?.DataManager?.vocabulary || [];
+    const words = window.SV.AppState.endedSessionWordIds.map(id => vocabulary.find(word => word.id === id)).filter(Boolean);
+    return WordList.renderGroup('session', 'Words in this session', words.map(word => WordList.renderWordRow(word)).join(''));
+}
+
+// After a word changes (a deletion), the end-of-session list, when it shows, follows
+function refreshSessionWords() {
+    const container = document.getElementById('sessionWords');
+    if (container) container.innerHTML = sessionWordsHtml();
+}
+
 function endLearningSession() {
-    const { total, correct, bestStreak } = window.SV.AppState.sessionStats;
+    const AppState = window.SV.AppState;
+    const { total, correct, bestStreak } = AppState.sessionStats;
+    AppState.endedSessionWordIds = [...AppState.sessionWordIds];
     const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
     const message = `Great work! You reviewed ${total} words.<br>Accuracy: ${accuracy}%<br>Best streak: ${bestStreak}`;
 
@@ -183,7 +197,7 @@ function endLearningSession() {
             { text: 'Start New Session', action: 'start-learning', type: 'primary' },
             { text: 'Back to Today', action: 'show-tab', type: 'secondary', arg: 'today' }
         ]
-    );
+    ) + `<div id="sessionWords">${sessionWordsHtml()}</div>`;
     resetSessionState();
 }
 
@@ -203,6 +217,7 @@ module.exports = {
     markDifficulty,
     showNextCard,
     endLearningSession,
+    refreshSessionWords,
     stopLearningSession,
     selectSessionBatch,
     determineExerciseType,

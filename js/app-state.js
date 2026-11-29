@@ -11,6 +11,10 @@
     sessionTotal: 0,
     // Words rated Hard whose one practice repeat is queued at the end of this session
     repeatedWords: new Set(),
+    // Ids of the words shown in this session, in the order they first showed
+    sessionWordIds: new Set(),
+    // The ids of the session that ended last, kept for its end screen after the session state resets
+    endedSessionWordIds: [],
     // streak: passed answers in a row now; bestStreak: the longest run of the session
     sessionStats: { correct: 0, total: 0, streak: 0, bestStreak: 0 },
     currentDictionaryData: null,

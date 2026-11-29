@@ -5,6 +5,7 @@ const { createToday } = require('../../js/today-view.js');
 const NOW = new Date(2026, 10, 22, 10, 0);
 const day = (daysAgo, hour = 9) => new Date(2026, 10, 22 - daysAgo, hour).toISOString();
 const answer = (daysAgo, difficulty) => ({ date: day(daysAgo), difficulty });
+const written = (daysAgo, difficulty) => ({ ...answer(daysAgo, difficulty), exerciseType: 'reverse' });
 const FUTURE = new Date(2026, 11, 30).toISOString();
 const PAST = new Date(2026, 10, 1).toISOString();
 
@@ -21,7 +22,7 @@ describe('Today screen', () => {
         document.body.innerHTML = '<div id="today-tab"><div id="todayView"></div><div id="learningContent" hidden></div></div>';
         sessionSize = 15;
         vocabulary = [
-            word('mastered', FUTURE, answer(2, 'easy'), answer(1, 'perfect'), answer(0, 'easy')),
+            word('mastered', FUTURE, answer(2, 'easy'), answer(1, 'perfect'), written(0, 'easy')),
             word('wobbly', PAST, answer(3, 'medium'), answer(2, 'easy')),
             word('tricky', PAST, answer(1, 'hard')),
             word('fresh', null),
@@ -112,7 +113,7 @@ describe('Today screen', () => {
     });
 
     it('hides the whole section when only mastered words have answers', () => {
-        vocabulary = [word('sure', FUTURE, answer(1, 'easy'), answer(0, 'perfect')), word('fresh', null)];
+        vocabulary = [word('sure', FUTURE, answer(1, 'easy'), written(0, 'perfect')), word('fresh', null)];
         today.update();
 
         expect(byTestId('today-tricky')).toBeNull();

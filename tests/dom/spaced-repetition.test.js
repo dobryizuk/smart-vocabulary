@@ -190,47 +190,72 @@ describe('Spaced Repetition Algorithm', () => {
   });
 
   describe('getWordStatus', () => {
-    const answered = (...difficulties) => ({ reviewHistory: difficulties.map(difficulty => ({ difficulty })) });
+    // Answers as [difficulty, exerciseType]; a bare difficulty is a legacy answer without an exercise type
+    const answered = (...answers) => ({
+      reviewHistory: answers.map(answer => Array.isArray(answer) ? { difficulty: answer[0], exerciseType: answer[1] } : { difficulty: answer })
+    });
     const key = (word) => SpacedRepetition.getWordStatus(word).key;
+    const [writing] = SpacedRepetition.EXERCISE_STAGES.slice(-1);
+
+    it('treats writing as the top exercise stage', () => {
+      expect(writing).toBe('reverse');
+    });
 
     it('is new without any answers', () => {
       expect(SpacedRepetition.getWordStatus(answered())).toEqual({ key: 'new', label: 'New' });
       expect(key({})).toBe('new');
     });
 
-    it('scores perfect and easy as 1, medium as 0.5, hard as 0', () => {
-      expect(key(answered('perfect'))).toBe('mastered');
-      expect(key(answered('easy'))).toBe('mastered');
-      expect(key(answered('medium'))).toBe('learning');
-      expect(key(answered('hard'))).toBe('difficult');
+    it('is mastered after OK or Easy in writing', () => {
+      expect(SpacedRepetition.getWordStatus(answered(['easy', writing]))).toEqual({ key: 'mastered', label: 'Mastered' });
+      expect(key(answered(['perfect', writing]))).toBe('mastered');
     });
 
-    it('works with fewer than five answers', () => {
-      expect(key(answered('hard', 'easy'))).toBe('learning');
+    it('is mastered after OK in writing even with a low recent score', () => {
+      expect(key(answered(['hard', 'regular'], ['hard', 'build'], ['hard', 'listen'], ['hard', writing], ['easy', writing]))).toBe('mastered');
     });
 
-    it('counts only the last five answers', () => {
-      expect(key(answered('hard', 'hard', 'hard', 'easy', 'easy', 'easy', 'easy', 'easy'))).toBe('mastered');
-      expect(key(answered('easy', 'easy', 'easy', 'easy', 'hard', 'hard', 'hard', 'hard', 'hard'))).toBe('difficult');
+    it('is not mastered after Easy in recognition, build or listen', () => {
+      ['regular', 'build', 'listen'].forEach(exerciseType => {
+        expect(key(answered(['perfect', exerciseType]))).toBe('learning');
+        expect(key(answered(['easy', writing], ['perfect', exerciseType]))).toBe('learning');
+      });
     });
 
-    it('treats a mean of 0.5 as learning and just below as difficult', () => {
-      expect(key(answered('hard', 'easy'))).toBe('learning');
-      expect(key(answered('easy', 'easy', 'hard', 'hard', 'hard'))).toBe('difficult');
+    it('is not mastered after Medium in writing', () => {
+      expect(key(answered(['easy', 'listen'], ['medium', writing]))).toBe('learning');
     });
 
-    it('treats a mean of 0.8 as mastered and just below as learning', () => {
-      expect(key(answered('easy', 'easy', 'easy', 'easy', 'hard'))).toBe('mastered');
-      expect(key(answered('easy', 'easy', 'easy', 'medium', 'hard'))).toBe('learning');
+    it('goes from mastered to learning after a Hard in writing', () => {
+      const word = answered(['easy', 'regular'], ['easy', 'build'], ['easy', 'listen'], ['easy', writing]);
+      expect(key(word)).toBe('mastered');
+
+      word.reviewHistory.push({ difficulty: 'hard', exerciseType: writing });
+
+      expect(key(word)).toBe('learning');
     });
 
-    it('counts medium as half', () => {
-      expect(key(answered('medium', 'medium'))).toBe('learning');
-      expect(key(answered('medium', 'medium', 'hard', 'hard'))).toBe('difficult');
+    it('is difficult while the last five answers score below 0.5', () => {
+      expect(key(answered(['hard', 'regular']))).toBe('difficult');
+      expect(key(answered(['easy', 'build'], ['easy', 'build'], ['hard', 'listen'], ['hard', 'build'], ['hard', writing]))).toBe('difficult');
+      expect(key(answered(['medium', 'regular'], ['medium', 'regular'], ['hard', 'regular'], ['hard', 'regular']))).toBe('difficult');
     });
 
-    it('counts an unknown rating as 0', () => {
-      expect(key(answered('bogus'))).toBe('difficult');
+    it('is learning at a score of 0.5 and counts only the last five answers', () => {
+      expect(key(answered(['hard', 'regular'], ['easy', 'regular']))).toBe('learning');
+      expect(key(answered(['easy', 'build'], ['easy', 'build'], ['easy', 'build'], ['easy', 'build'], ['hard', 'build'], ['hard', 'build'], ['hard', 'build'], ['hard', 'build'], ['hard', 'build']))).toBe('difficult');
+      expect(key(answered(['hard', 'build'], ['hard', 'build'], ['hard', 'build'], ['easy', 'build'], ['easy', 'build'], ['easy', 'build'], ['easy', 'build'], ['easy', 'build']))).toBe('learning');
+    });
+
+    it('reads legacy answers without an exercise type as recognition: never mastered, scored as before', () => {
+      expect(key(answered('easy', 'perfect', 'easy'))).toBe('learning');
+      expect(key(answered('hard', 'medium'))).toBe('difficult');
+      expect(key(answered('easy', 'hard'))).toBe('learning');
+      expect(key(answered('hard', ['easy', writing]))).toBe('mastered');
+    });
+
+    it('counts an unknown rating as 0 and never as passed', () => {
+      expect(key(answered(['bogus', writing]))).toBe('difficult');
     });
   });
 });

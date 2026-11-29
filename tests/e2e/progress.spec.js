@@ -4,10 +4,10 @@ const DAY_MS = 86400000;
 
 // Words with answers on fixed days back from today, in the browser's own time zone
 function seedVocabulary() {
-  const answer = (daysAgo, difficulty) => {
+  const answer = (daysAgo, difficulty, exerciseType = 'regular') => {
     const date = new Date(Date.now() - daysAgo * DAY_MS);
     date.setHours(10, 0, 0, 0);
-    return { date: date.toISOString(), difficulty, exerciseType: 'regular' };
+    return { date: date.toISOString(), difficulty, exerciseType };
   };
   const word = (id, original, reviewHistory, nextReview) => ({
     id, original, translation: `${original} (tr)`, definition: '', examples: [], phonetic: '', synonyms: [],
@@ -16,11 +16,11 @@ function seedVocabulary() {
   });
   const later = new Date(Date.now() + 5 * DAY_MS).toISOString();
   return [
-    word('p1', 'lantern', [answer(2, 'easy'), answer(1, 'perfect'), answer(0, 'easy')], later),
+    word('p1', 'lantern', [answer(2, 'easy'), answer(1, 'perfect'), answer(0, 'easy', 'reverse')], later),
     word('p2', 'harbour', [answer(1, 'easy'), answer(0, 'medium')], later),
     word('p3', 'rubble', [answer(0, 'hard')], new Date(Date.now() - DAY_MS).toISOString()),
     word('p4', 'thicket', [], null),
-    word('p5', 'quill', [answer(9, 'easy'), answer(8, 'easy'), answer(7, 'easy'), answer(6, 'easy')], later)
+    word('p5', 'quill', [answer(9, 'easy'), answer(8, 'easy'), answer(7, 'easy'), answer(6, 'easy', 'reverse')], later)
   ];
 }
 

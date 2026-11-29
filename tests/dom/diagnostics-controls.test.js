@@ -23,6 +23,12 @@ describe('Settings page diagnostics controls', () => {
     anchorClick.mockRestore();
   });
 
+  const savedText = () => new Promise((resolve) => {
+    const reader = new window.FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsText(URL.createObjectURL.mock.calls[0][0]);
+  });
+
   it('renders the logging toggle and save button', () => {
     expect(document.querySelector('[data-testid="log-toggle-btn"]').getAttribute('aria-checked')).toBe('false');
     expect(document.querySelector('[data-testid="save-logs-btn"]')).toBeTruthy();
@@ -47,22 +53,30 @@ describe('Settings page diagnostics controls', () => {
     expect(anchorClick).toHaveBeenCalledTimes(1);
     const anchor = anchorClick.mock.instances[0];
     expect(anchor.download).toMatch(/^vocabulary-logs-.*\.txt$/);
-    const blob = URL.createObjectURL.mock.calls[0][0];
-    const text = await new Promise((resolve) => {
-      const reader = new window.FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.readAsText(blob);
-    });
+    const text = await savedText();
     expect(text).toContain('userAgent:');
     expect(text).toContain('[debug] 🔊 Speak requested: devolve');
   });
 
-  it('shows a message instead of an empty file when nothing was recorded', () => {
+  it('saves the always-on diagnostics with Logging off', async () => {
     const { createLogRecorder } = require('../../js/log-recorder.js');
     window.SV.LogRecorder = createLogRecorder({ storage: null });
+    document.querySelector('[data-testid="theme-dark"]').click();
     document.querySelector('[data-testid="save-logs-btn"]').click();
 
-    expect(anchorClick).not.toHaveBeenCalled();
-    expect(document.querySelector('.app-message').textContent).toContain('No logs yet');
+    expect(window.SV.LogRecorder.enabled).toBe(false);
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    const text = await savedText();
+    expect(text).toContain('loggingEnabled: false');
+    expect(text).toContain('Diagnostics:');
+    expect(text).toMatch(/\[action\] action=set-theme handled=true ms=\d+\n?$/);
+  });
+
+  it('records a delegated click whose action has no handler', () => {
+    const Diagnostics = require('../../js/diagnostics.js');
+    document.body.insertAdjacentHTML('beforeend', '<button data-action="no-such-action" id="ghost"></button>');
+    document.getElementById('ghost').click();
+
+    expect(Diagnostics.entries.at(-1)).toMatchObject({ type: 'action', details: { action: 'no-such-action', handled: false } });
   });
 });

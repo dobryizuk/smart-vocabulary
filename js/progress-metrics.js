@@ -102,11 +102,12 @@ function estimateSessionMinutes(dueCount, sessionSize) {
     return Math.ceil(Math.min(dueCount, sessionSize) * SECONDS_PER_WORD / SECONDS_PER_MINUTE);
 }
 
-// Words still being learned or struggled with, lowest recent share of right answers first
+// Words still being learned or struggled with that had a miss lately, lowest recent share of right answers first;
+// a word answered right every time is only on its way up the stages, not tricky
 function getTrickyWords(words, limit = TRICKY_WORD_LIMIT) {
     return words
         .map(word => ({ word, score: SpacedRepetition.getRecentScore(word), status: SpacedRepetition.getWordStatus(word) }))
-        .filter(({ status }) => TRICKY_STATUSES.includes(status.key))
+        .filter(({ status, score }) => TRICKY_STATUSES.includes(status.key) && score < 1)
         .sort((a, b) => a.score - b.score || a.word.original.localeCompare(b.word.original))
         .slice(0, limit)
         .map(({ word, score, status }) => ({ word, percentRight: Math.round(score * 100), status }));

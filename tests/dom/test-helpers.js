@@ -14,8 +14,7 @@ export function setupDOM() {
 
   // Mock toggleWordCard for tests
   global.SV.UIComponents = global.SV.UIComponents || {};
-  global.SV.UIComponents.toggleWordCard = (cardId) => {
-    const card = document.getElementById(cardId);
+  global.SV.UIComponents.toggleWordCard = (card) => {
     if (card) {
       card.classList.toggle('word-card--expanded');
       const toggle = card.querySelector('.word-card__toggle');

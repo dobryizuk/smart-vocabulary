@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const { test, expect } = require('./fixtures');
 
 async function openSettings(page) {
@@ -73,6 +74,21 @@ test.describe('Progress, Settings and theme', () => {
     await expect(page.getByTestId('save-logs-btn')).toBeVisible();
     await expect(page.getByTestId('session-size-value')).toBeVisible();
     await page.getByTestId('backup-btn').click();
+  });
+
+  test('Save logs with Logging off saves the always-on diagnostics: taps and actions', async ({ page }) => {
+    await openSettings(page);
+    await expect(page.getByTestId('log-toggle-btn')).toHaveAttribute('aria-checked', 'false');
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-logs-btn').click()]);
+    const text = fs.readFileSync(await download.path(), 'utf8');
+
+    expect(download.suggestedFilename()).toMatch(/^vocabulary-logs-.*\.txt$/);
+    expect(text).toContain('loggingEnabled: false');
+    expect(text).toContain('Diagnostics:');
+    expect(text).toContain('[tab] tab=stats');
+    expect(text).toContain('[action] action=open-settings handled=true');
+    expect(text).toMatch(/\[pointerdown\] at=\d+,\d+ target=\S+ control=button\.settings-action\[data-action=save-logs\]\[data-testid=save-logs-btn\]/);
   });
 
   test('the sound switches reflect and change the saved settings', async ({ page }) => {

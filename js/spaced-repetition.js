@@ -7,6 +7,10 @@ const MIN_EASE = 1.3;
 const MAX_EASE = 3.5;
 const MAX_INTERVAL_DAYS = 180;
 const STATUS_WINDOW = 5;
+// Exercises in the order a word moves through them, by their name in the review history; writing is the top one
+const EXERCISE_STAGES = ['regular', 'build', 'listen', 'reverse'];
+// Ratings of the "OK" and "Easy" buttons
+const PASSED_RATINGS = ['easy', 'perfect'];
 const STATUS_LABELS = { mastered: 'Mastered', learning: 'Learning', difficult: 'Difficult', new: 'New' };
 const ANSWER_SCORE = { perfect: 1, easy: 1, medium: 0.5, hard: 0 };
 const EASE_DELTA = { hard: -0.15, medium: 0.05, easy: 0.15, perfect: 0.25 };
@@ -26,13 +30,14 @@ function getRecentScore(word) {
     return answers.reduce((sum, answer) => sum + (ANSWER_SCORE[answer.difficulty] ?? 0), 0) / answers.length;
 }
 
-// Status from the recent score: struggling words show as Difficult
+// Mastered while the last answer is OK or Easy in the top exercise stage (writing), so a later Hard there
+// takes it back to Learning; otherwise struggling words show as Difficult. Answers saved without an
+// exercise type count as recognition
 function getWordStatus(word) {
-    const score = getRecentScore(word);
-    if (score === null) return status('new');
-    if (score < 0.5) return status('difficult');
-    if (score < 0.8) return status('learning');
-    return status('mastered');
+    const last = word.reviewHistory?.at(-1);
+    if (!last) return status('new');
+    if (last.exerciseType === EXERCISE_STAGES.at(-1) && PASSED_RATINGS.includes(last.difficulty)) return status('mastered');
+    return status(getRecentScore(word) < 0.5 ? 'difficult' : 'learning');
 }
 
 function createSpacedRepetition(context) {
@@ -97,4 +102,6 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = defaultSR;
     module.exports.createSpacedRepetition = createSpacedRepetition;
     module.exports.STATUS_LABELS = STATUS_LABELS;
+    module.exports.EXERCISE_STAGES = EXERCISE_STAGES;
+    module.exports.PASSED_RATINGS = PASSED_RATINGS;
 }

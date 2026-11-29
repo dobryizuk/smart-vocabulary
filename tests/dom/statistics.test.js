@@ -7,7 +7,7 @@ const day = (daysAgo, hour = 12) => new Date(2026, 10, 20 - daysAgo, hour).toISO
 const answer = (daysAgo, difficulty) => ({ date: day(daysAgo), difficulty });
 
 const VOCABULARY = [
-    { id: 'm', original: 'mastered', nextReview: '2026-12-30T00:00:00.000Z', reviewHistory: [answer(2, 'easy'), answer(1, 'perfect'), answer(0, 'easy')] },
+    { id: 'm', original: 'mastered', nextReview: '2026-12-30T00:00:00.000Z', reviewHistory: [answer(2, 'easy'), answer(1, 'perfect'), { ...answer(0, 'easy'), exerciseType: 'reverse' }] },
     { id: 'l', original: 'learning', nextReview: '2026-12-30T00:00:00.000Z', reviewHistory: [answer(1, 'hard'), answer(0, 'easy'), answer(0, 'medium')] },
     { id: 'd', original: 'difficult', nextReview: '2020-01-01T00:00:00.000Z', reviewHistory: [answer(3, 'hard')] },
     { id: 'n', original: 'fresh', nextReview: null, reviewHistory: [] }

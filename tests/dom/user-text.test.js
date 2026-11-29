@@ -70,11 +70,8 @@ describe('User text in the Words card', () => {
         noMarkup(card);
     });
 
-    it('keeps the card id and its toggle target equal to the word id', () => {
-        const card = renderCard();
-
-        expect(card.querySelector('.word-card').id).toBe('word-card-w"1&');
-        expect(card.querySelector('.word-card__toggle').dataset.targetId).toBe('word-card-w"1&');
+    it('keeps the card id equal to the word id', () => {
+        expect(renderCard().querySelector('.word-card').id).toBe('word-card-w"1&');
     });
 
     it('shows the definition and examples of a non-expandable card as text', () => {

@@ -2,8 +2,8 @@ const { test, expect } = require('./fixtures');
 
 const DAY_MS = 86400000;
 
-const answer = (daysAgo, difficulty) => ({
-  date: new Date(Date.now() - daysAgo * DAY_MS).toISOString(), difficulty, exerciseType: 'regular'
+const answer = (daysAgo, difficulty, exerciseType = 'regular') => ({
+  date: new Date(Date.now() - daysAgo * DAY_MS).toISOString(), difficulty, exerciseType
 });
 
 const word = (id, original, reviewHistory, nextReview) => ({
@@ -18,7 +18,7 @@ function seedVocabulary() {
   return [
     word('t1', 'shaky', [answer(3, 'hard'), answer(2, 'hard')], null),
     word('t2', 'fresh', [], null),
-    word('t3', 'steady', [answer(2, 'easy'), answer(1, 'easy')], later)
+    word('t3', 'steady', [answer(2, 'easy'), answer(1, 'easy', 'reverse')], later)
   ];
 }
 

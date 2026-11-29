@@ -202,10 +202,9 @@ describe('Word Card Component', () => {
 
       const card = container.querySelector('.word-card');
       expect(card.classList.contains('word-card--expanded')).toBe(false);
-      const id = card.getAttribute('id');
-      global.SV.UIComponents.toggleWordCard(id);
+      global.SV.UIComponents.toggleWordCard(card);
       expect(card.classList.contains('word-card--expanded')).toBe(true);
-      global.SV.UIComponents.toggleWordCard(id);
+      global.SV.UIComponents.toggleWordCard(card);
       expect(card.classList.contains('word-card--expanded')).toBe(false);
     });
   });

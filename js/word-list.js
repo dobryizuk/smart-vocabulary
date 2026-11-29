@@ -69,12 +69,16 @@ function renderGroup(key, title, rowsHtml) {
     return `<section class="word-group" data-testid="word-group-${key}"><h2 class="word-group__title">${title}</h2><div class="word-group__rows">${rowsHtml}</div></section>`;
 }
 
+// A word's row: expandable, with edit, delete and speak; a word not due yet shows when it comes up
+function renderWordRow(word, now = new Date()) {
+    const reviewLabel = SpacedRepetition.isDue(word, now) ? '' : formatRelativeDate(word.nextReview, now);
+    return UIComponents.createWordCard(word, 'compact', buildActions(word), true, reviewLabel);
+}
+
 function renderGroups(words, now = new Date()) {
     const { due, upcoming } = groupWords(words, now);
-    const renderRow = (word, reviewLabel) => UIComponents.createWordCard(word, 'compact', buildActions(word), true, reviewLabel);
-    const dueHtml = due.map(word => renderRow(word, '')).join('');
-    const upcomingHtml = upcoming.map(word => renderRow(word, formatRelativeDate(word.nextReview, now))).join('');
-    return renderGroup('due', 'Due today', dueHtml) + renderGroup('upcoming', 'Coming up', upcomingHtml);
+    const rowsHtml = (group) => group.map(word => renderWordRow(word, now)).join('');
+    return renderGroup('due', 'Due today', rowsHtml(due)) + renderGroup('upcoming', 'Coming up', rowsHtml(upcoming));
 }
 
 module.exports = {
@@ -82,5 +86,7 @@ module.exports = {
     groupWords,
     formatRelativeDate,
     renderFilters,
+    renderGroup,
+    renderWordRow,
     renderGroups
 };

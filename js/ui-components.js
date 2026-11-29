@@ -72,9 +72,9 @@ function buildNonExpandableDetails(word, variant) {
     return { definitionHtml, examplesHtml };
 }
 
-function buildToggleButtonHTML(expandable, hasExtra, uniqueId) {
+function buildToggleButtonHTML(expandable, hasExtra) {
     if (!(expandable && hasExtra)) return '';
-    return `<div class="word-card__toggle" data-action="toggle-card" data-target-id="${uniqueId}" title="Show/hide details"></div>`;
+    return '<div class="word-card__toggle" data-action="toggle-card" title="Show/hide details"></div>';
 }
 
 function buildPhoneticHtml(phonetic) {
@@ -136,7 +136,7 @@ function createWordCard(word, variant = 'default', actions = [], expandable = fa
         : '';
     
     // Toggle button for expandable cards
-    const toggleButton = buildToggleButtonHTML(expandable, (metadata || detailSections), uniqueId);
+    const toggleButton = buildToggleButtonHTML(expandable, (metadata || detailSections));
     
     const sideHtml = variant === 'compact' ? buildSideHtml(word, reviewLabel) : '';
     const headerHtml = `
@@ -508,12 +508,11 @@ function createFlexContainer(content, direction = 'row', justify = 'flex-start',
 
 /**
  * Toggle the expand/collapse state of a word card
- * @param {string} cardId - The ID of the word card to toggle
+ * @param {Element} card - The card element; not found by id, as one word can show in the Words tab and on the end-of-session screen
  */
-function toggleWordCard(cardId) {
-    const card = (typeof document !== 'undefined') ? document.getElementById(cardId) : null;
+function toggleWordCard(card) {
     if (!card) return;
-    
+
     const isExpanded = card.classList.contains('word-card--expanded');
     
     if (isExpanded) {

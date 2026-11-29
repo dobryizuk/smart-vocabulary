@@ -14,7 +14,7 @@ const history = (...difficulties) => difficulties.map(difficulty => ({ difficult
 const NEW = [];
 const DIFFICULT = history('hard', 'hard', 'medium');
 const LEARNING = history('easy', 'hard');
-const MASTERED = history('easy', 'perfect', 'easy');
+const MASTERED = [...history('easy', 'perfect'), { difficulty: 'easy', exerciseType: 'reverse' }];
 
 const word = (id, overrides = {}) => ({
     id,

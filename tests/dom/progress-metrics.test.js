@@ -11,6 +11,8 @@ const NOW = at(11, 20, 10);
 
 const answered = (...dates) => ({ reviewHistory: dates.map(date => ({ date: date.toISOString(), difficulty: 'easy' })) });
 const history = (...difficulties) => ({ reviewHistory: difficulties.map(difficulty => ({ difficulty })) });
+// The answers, then OK in writing, the top exercise stage: a Mastered word
+const masteredAfter = (...difficulties) => ({ reviewHistory: [...history(...difficulties).reviewHistory, { difficulty: 'easy', exerciseType: 'reverse' }] });
 
 describe('getDayStreaks', () => {
     it('is zero without any answer', () => {
@@ -99,7 +101,7 @@ describe('getWeeklyCounts', () => {
 describe('getStatusCounts', () => {
     it('buckets every word by its answer-based status', () => {
         const words = [
-            history('easy', 'perfect', 'easy'),
+            masteredAfter('easy', 'perfect'),
             history('hard', 'easy', 'hard'),
             history('medium', 'easy'),
             history('hard'),
@@ -195,6 +197,7 @@ describe('getNextReviewDate', () => {
 
 describe('getTrickyWords', () => {
     const word = (original, ...difficulties) => ({ original, translation: `${original}-tr`, ...history(...difficulties) });
+    const masteredWord = (original, ...difficulties) => ({ original, translation: `${original}-tr`, ...masteredAfter(...difficulties) });
 
     it('orders words by the lowest share of right answers', () => {
         const tricky = getTrickyWords([
@@ -208,8 +211,8 @@ describe('getTrickyWords', () => {
 
     it('never lists a mastered word, even when fewer than three others qualify', () => {
         const tricky = getTrickyWords([
-            word('perfect', 'easy', 'easy'),
-            word('solid', 'easy', 'easy', 'easy', 'easy', 'hard'),
+            masteredWord('perfect', 'easy'),
+            masteredWord('solid', 'easy', 'easy', 'easy', 'hard'),
             word('shaky', 'hard')
         ]);
 
@@ -217,7 +220,7 @@ describe('getTrickyWords', () => {
     });
 
     it('is empty when every answered word is mastered', () => {
-        expect(getTrickyWords([word('a', 'easy'), word('b', 'perfect', 'easy')])).toEqual([]);
+        expect(getTrickyWords([masteredWord('a'), masteredWord('b', 'perfect')])).toEqual([]);
     });
 
     it('scores like the word status: the last five answers, medium counts half', () => {
@@ -229,6 +232,12 @@ describe('getTrickyWords', () => {
 
     it('ignores words without answers', () => {
         expect(getTrickyWords([{ original: 'fresh' }, { original: 'empty', reviewHistory: [] }])).toEqual([]);
+    });
+
+    it('leaves out a learning word answered right every time: it is climbing the stages, not tricky', () => {
+        const tricky = getTrickyWords([word('climbing', 'easy', 'perfect'), word('shaky', 'easy', 'hard')]);
+
+        expect(tricky.map(item => item.word.original)).toEqual(['shaky']);
     });
 
     it('returns fewer than three when fewer words have answers', () => {

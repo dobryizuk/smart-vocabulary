@@ -9,6 +9,7 @@ const { icon } = require('./icons.js');
 const sessionSettings = require('./session-settings.js');
 const { stepSessionSize } = sessionSettings;
 const { createNaturalVoice } = require('./natural-voice.js');
+const Diagnostics = require('./diagnostics.js');
 
 ;(function bootstrap(global) {
     // Create namespaced container
@@ -180,14 +181,11 @@ function collectEnvironment() {
     };
 }
 
+// The always-on diagnostics go in even with Logging off; the opt-in log adds the detail
 function saveLogs() {
-    const recorder = window.SV?.LogRecorder;
-    if (!recorder || recorder.entries.length === 0) {
-        window.SV?.AppMain?.showMessage?.('No logs yet. Turn logging on and reproduce the problem first.', 'info');
-        return;
-    }
     const fileName = `vocabulary-logs-${new Date().toISOString().slice(0, 16).replace(/:/g, '-')}.txt`;
-    downloadFile(document, URL, fileName, recorder.toText(collectEnvironment()), 'text/plain');
+    const text = [window.SV.LogRecorder.toText(collectEnvironment()), '', 'Diagnostics:', Diagnostics.toText()].join('\n');
+    downloadFile(document, URL, fileName, text, 'text/plain');
 }
 
 // What a click on a [data-action] element does, by the action's name: (data-arg, element) => void
@@ -209,7 +207,7 @@ const ACTION_HANDLERS = new Map(Object.entries({
     'undo-restore': () => window.SV?.ImportExport?.restoreSnapshot?.(),
     'toggle-logging': toggleLogging,
     'save-logs': saveLogs,
-    'toggle-card': (arg, el) => window.SV?.UIComponents?.toggleWordCard?.(el.getAttribute('data-target-id')),
+    'toggle-card': (arg, el) => window.SV?.UIComponents?.toggleWordCard?.(el.closest('.word-card')),
     'force-start-learning': () => window.SV?.LearningSession?.forceStartLearning?.(),
     'start-learning': () => window.SV?.LearningSession?.startLearning?.(),
     'stop-session': () => window.SV?.LearningSession?.stopLearningSession?.(),
@@ -254,7 +252,7 @@ function wireEventHandlers() {
             if (el.hasAttribute('data-stop-prop')) {
                 e.stopPropagation();
             }
-            ACTION_HANDLERS.get(action)?.(arg, el);
+            Diagnostics.runAction(action, ACTION_HANDLERS.get(action), arg, el);
         });
         container.addEventListener('input', (e) => {
             if (e.target.closest?.('#add-tab')) window.SV?.AppMain?.updateFormControls?.();
@@ -362,6 +360,7 @@ function requestPersistentStorage() {
 }
 
 function bootApp() {
+    Diagnostics.install(window);
     window.SV?.debugLog?.('🚀 Starting Smart Vocabulary App initialization...');
     requestPersistentStorage();
     initializeComponents();

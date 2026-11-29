@@ -81,7 +81,7 @@ function diagnosticsHtml() {
             ${switchRowHtml({ label: 'Logging', id: 'logToggle', testId: 'log-toggle-btn', action: 'toggle-logging' })}
             ${actionRowHtml({ label: 'Save logs', iconName: 'file', action: 'save-logs', testId: 'save-logs-btn' })}
         </ul>
-        <p class="settings-note">Turn logging on, reproduce the problem, then save the logs to a file.</p>
+        <p class="settings-note">Save logs always includes recent taps and errors. For more detail, turn logging on and reproduce the problem first.</p>
     `);
 }
 
