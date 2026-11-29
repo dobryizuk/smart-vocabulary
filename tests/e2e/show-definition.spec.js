@@ -27,13 +27,20 @@ async function expectAboveRatingBar(page) {
 }
 
 test.describe('Document', () => {
-  test('disables double-tap zoom without blocking pinch-zoom', async ({ page }) => {
+  test('scrolls without zooming, keeps the page still and the tab bar from panning', async ({ page }) => {
     await page.goto('/');
 
-    const touchActions = await page.evaluate(() => [document.documentElement, document.body, document.querySelector('button')]
-      .map((el) => getComputedStyle(el).touchAction));
-    expect(touchActions).toEqual(['manipulation', 'manipulation', 'manipulation']);
-    await expect(page.locator('meta[name="viewport"]')).not.toHaveAttribute('content', /user-scalable/);
+    const styles = await page.evaluate(() => {
+      const style = (selector) => getComputedStyle(document.querySelector(selector));
+      return {
+        touch: ['html', 'body', 'button'].map((selector) => style(selector).touchAction),
+        tabBar: style('.tab-nav').touchAction,
+        overscroll: ['html', 'body', '.tab-content'].map((selector) => style(selector).overscrollBehaviorY)
+      };
+    });
+    expect(styles.touch).toEqual(['pan-x pan-y', 'pan-x pan-y', 'pan-x pan-y']);
+    expect(styles.tabBar).toBe('none');
+    expect(styles.overscroll).toEqual(['none', 'none', 'contain']);
   });
 });
 
