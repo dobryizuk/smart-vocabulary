@@ -109,6 +109,7 @@
 .progress-bucket__swatch {
     width: 8px;
     height: 8px;
+    flex-shrink: 0; /* a long label must not squeeze it */
     border-radius: 2px;
 }
 

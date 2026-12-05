@@ -60,10 +60,10 @@ test.describe('Today', () => {
     ]);
 
     await expect(page.getByTestId('today-stages')).toBeVisible();
-    await expect(page.getByTestId('today-stage-regular')).toHaveText('Recognize 1');
-    await expect(page.getByTestId('today-stage-build')).toHaveText('Build 1');
-    await expect(page.getByTestId('today-stage-listen')).toHaveText('Listen 2');
-    await expect(page.getByTestId('today-stage-reverse')).toHaveText('Write 1');
+    await expect(page.getByTestId('today-stage-regular')).toHaveText('1 Recognize');
+    await expect(page.getByTestId('today-stage-build')).toHaveText('1 Build');
+    await expect(page.getByTestId('today-stage-listen')).toHaveText('2 Listen');
+    await expect(page.getByTestId('today-stage-reverse')).toHaveText('1 Write');
   });
 
   test('the close button leaves a session at once, keeping the answered cards', async ({ page }) => {

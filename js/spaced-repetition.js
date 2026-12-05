@@ -13,7 +13,8 @@ const EXERCISE_STAGES = ['regular', 'build', 'listen', 'reverse'];
 const STAGE_LABELS = { regular: 'Recognize', build: 'Build', listen: 'Listen', reverse: 'Write' };
 // Ratings of the "OK" and "Easy" buttons
 const PASSED_RATINGS = ['easy', 'perfect'];
-const STATUS_LABELS = { mastered: 'Mastered', learning: 'Learning', difficult: 'Difficult', new: 'New' };
+// In the order a word moves through them, as the vocabulary bars show them left to right
+const STATUS_LABELS = { new: 'New', difficult: 'Difficult', learning: 'Learning', mastered: 'Mastered' };
 const ANSWER_SCORE = { perfect: 1, easy: 1, medium: 0.5, hard: 0 };
 const EASE_DELTA = { hard: -0.15, medium: 0.05, easy: 0.15, perfect: 0.25 };
 const INTERVAL_MULTIPLIER = { medium: 0.9, easy: 1, perfect: 1.2 };

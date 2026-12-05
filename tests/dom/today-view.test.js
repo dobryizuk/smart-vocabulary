@@ -85,29 +85,31 @@ describe('Today screen', () => {
     it('counts the words in progress by the stage of their next exercise', () => {
         today.update();
 
-        expect(text('today-stages')).toBe('In progress by stage Recognize 1 Build 1 Listen 0 Write 0');
+        expect(text('today-stages')).toBe('Difficult and learning, by stage 1 Recognize 1 Build 0 Listen 0 Write');
     });
 
     it('keeps every stage in the row, with zeros, when no word is in progress', () => {
         vocabulary = [word('fresh', null), word('sure', FUTURE, written(0, 'easy'))];
         today.update();
 
-        expect(['regular', 'build', 'listen', 'reverse'].map(stage => text(`today-stage-${stage}`))).toEqual(['Recognize 0', 'Build 0', 'Listen 0', 'Write 0']);
+        expect(['regular', 'build', 'listen', 'reverse'].map(stage => text(`today-stage-${stage}`))).toEqual(['0 Recognize', '0 Build', '0 Listen', '0 Write']);
     });
 
     it('counts a Difficult word that missed in writing at listening', () => {
         vocabulary = [word('slipped', PAST, written(1, 'hard'))];
         today.update();
 
-        expect(text('today-stage-listen')).toBe('Listen 1');
+        expect(text('today-stage-listen')).toBe('1 Listen');
     });
 
-    it('sizes the bar segments by the bucket counts and leaves out empty buckets', () => {
+    it('sizes the bar segments by the counts, left to right from New, and leaves out empty buckets', () => {
         vocabulary = [word('a', null), word('b', null), word('c', null, answer(1, 'easy'))];
         today.update();
 
-        const segments = [...document.querySelectorAll('.vocab-bar__segment')];
-        expect(segments.map(segment => segment.style.flexGrow)).toEqual(['1', '2']);
+        const [statusBar, stageBar] = [...document.querySelectorAll('.vocab-bar')];
+        const segmentsOf = (bar) => [...bar.querySelectorAll('.vocab-bar__segment')].map(segment => [segment.classList[1], segment.style.flexGrow]);
+        expect(segmentsOf(statusBar)).toEqual([['progress-bucket__swatch--new', '2'], ['progress-bucket__swatch--learning', '1']]);
+        expect(segmentsOf(stageBar)).toEqual([['progress-bucket__swatch--build', '1']]);
     });
 
     it('lists the tricky words with their share of right answers', () => {

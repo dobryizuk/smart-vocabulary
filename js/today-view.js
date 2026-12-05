@@ -62,39 +62,35 @@ function emptyReviewHtml(words, now) {
     ])}</div>`;
 }
 
-function stagesHtml(words) {
-    const counts = Metrics.getStageCounts(words);
-    const stages = SpacedRepetition.EXERCISE_STAGES.map(stage => `
-        <span class="stage-count" data-testid="today-stage-${stage}">${SpacedRepetition.STAGE_LABELS[stage]} <span class="stage-count__value">${counts[stage]}</span></span>
-    `).join('');
-    return `
-        <div class="stage-row" data-testid="today-stages">
-            <p class="stage-row__title">In progress by stage</p>
-            <div class="stage-row__counts">${stages}</div>
-        </div>
-    `;
-}
-
-function vocabularyHtml(words) {
-    const counts = Metrics.getStatusCounts(words);
-    const entries = Object.entries(SpacedRepetition.STATUS_LABELS);
-    const segments = entries.filter(([key]) => counts[key] > 0)
-        .map(([key]) => `<div class="vocab-bar__segment progress-bucket__swatch--${key}" style="flex: ${counts[key]}"></div>`).join('');
-    const buckets = entries.map(([key, label]) => `
-        <div class="vocab-bucket" data-testid="today-bucket-${key}">
-            <span class="progress-bucket__value">${counts[key]}</span>
+// A bar of segments sized by count, with each group's number and label under it, left to right
+function countBarHtml(groups, testIdPrefix) {
+    const segments = groups.filter(({ count }) => count > 0)
+        .map(({ key, count }) => `<div class="vocab-bar__segment progress-bucket__swatch--${key}" style="flex: ${count}"></div>`).join('');
+    const buckets = groups.map(({ key, label, count }) => `
+        <div class="vocab-bucket" data-testid="${testIdPrefix}-${key}">
+            <span class="progress-bucket__value">${count}</span>
             <span class="progress-bucket__label"><span class="progress-bucket__swatch progress-bucket__swatch--${key}"></span>${label}</span>
         </div>
     `).join('');
+    return `<div class="vocab-bar" aria-hidden="true">${segments}</div><div class="vocab-buckets">${buckets}</div>`;
+}
+
+function vocabularyHtml(words) {
+    const statusCounts = Metrics.getStatusCounts(words);
+    const stageCounts = Metrics.getStageCounts(words);
+    const statuses = Object.entries(SpacedRepetition.STATUS_LABELS).map(([key, label]) => ({ key, label, count: statusCounts[key] }));
+    const stages = SpacedRepetition.EXERCISE_STAGES.map(key => ({ key, label: SpacedRepetition.STAGE_LABELS[key], count: stageCounts[key] }));
     return `
         <section class="today-card" data-testid="today-vocabulary">
             <div class="today-card__head">
                 <h2 class="today-card__title">Your vocabulary</h2>
                 <span class="today-card__aside" data-testid="today-total">${plural(words.length, 'word')}</span>
             </div>
-            <div class="vocab-bar" aria-hidden="true">${segments}</div>
-            <div class="vocab-buckets">${buckets}</div>
-            ${stagesHtml(words)}
+            ${countBarHtml(statuses, 'today-bucket')}
+            <div class="stage-row" data-testid="today-stages">
+                <p class="stage-row__title">Difficult and learning, by stage</p>
+                ${countBarHtml(stages, 'today-stage')}
+            </div>
         </section>
     `;
 }

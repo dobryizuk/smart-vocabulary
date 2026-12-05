@@ -147,11 +147,12 @@
     gap: 2px;
 }
 
-/* Words in progress by the exercise stage they are at */
+/* Words in progress by the exercise stage they are at: the same bar, in shades of the learning colour,
+   lightest at the first stage and full at the last */
 .stage-row {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
     padding-top: 12px;
     border-top: 1px solid var(--ui-border);
 }
@@ -161,19 +162,10 @@
     color: var(--ui-text-muted);
 }
 
-.stage-row__counts {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 12px;
-    font-size: 0.875rem;
-    color: var(--ui-text-muted);
-}
-
-.stage-count__value {
-    font-weight: 600;
-    color: var(--ui-text);
-}
+.progress-bucket__swatch--regular { background: color-mix(in srgb, var(--ui-accent) 30%, var(--ui-surface)); }
+.progress-bucket__swatch--build { background: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-surface)); }
+.progress-bucket__swatch--listen { background: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-surface)); }
+.progress-bucket__swatch--reverse { background: var(--ui-accent); }
 
 /* Tricky words */
 .today-section {
