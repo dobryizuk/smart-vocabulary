@@ -116,6 +116,47 @@ test.describe('Writing exercise', () => {
     await expect(page.locator('#reverseTranslationInput')).not.toHaveClass(/typing-input--/);
     await expectEnabledRatings(page, ['hard']);
   });
+
+  // iOS scrolls the whole page above its keyboard and may leave it there (C42). Desktop WebKit has
+  // no keyboard, so the page is made taller and scrolled by hand, as iOS leaves it
+  test.describe('the page scrolled above the keyboard (C42)', () => {
+    const scrollPage = (page) => page.evaluate(() => {
+      document.body.style.height = '200vh';
+      window.scrollTo({ top: 300, behavior: 'instant' });
+      return window.scrollY;
+    });
+    const pageScroll = (page) => page.evaluate(() => window.scrollY);
+
+    async function expectTabBarWorks(page) {
+      await page.getByTestId('list-tab-btn').click();
+      await expect(page.locator('#list-tab')).toHaveClass(/active/);
+    }
+
+    test('goes back to the top when the typed answer loses focus', async ({ page }) => {
+      const field = page.locator('#reverseTranslationInput');
+      await field.fill('hel');
+      expect(await scrollPage(page)).toBe(300);
+
+      await field.blur();
+
+      await expect.poll(() => pageScroll(page)).toBe(0);
+      await expectTabBarWorks(page);
+    });
+
+    test('goes back to the top when the viewport grows back after Check, as the keyboard closes', async ({ page }) => {
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: size.width, height: 400 });
+      await page.locator('#reverseTranslationInput').fill('hello');
+      await page.getByTestId('reverse-check').click();
+      await expect(page.locator('#reverseTranslationInput')).toBeDisabled();
+      expect(await scrollPage(page)).toBe(300);
+
+      await page.setViewportSize(size);
+
+      await expect.poll(() => pageScroll(page)).toBe(0);
+      await expectTabBarWorks(page);
+    });
+  });
 });
 
 test.describe('Writing a long phrase (C36)', () => {

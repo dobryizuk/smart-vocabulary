@@ -10,6 +10,7 @@ const sessionSettings = require('./session-settings.js');
 const { stepSessionSize } = sessionSettings;
 const { createNaturalVoice } = require('./natural-voice.js');
 const Diagnostics = require('./diagnostics.js');
+const { installViewportReset } = require('./viewport-reset.js');
 
 ;(function bootstrap(global) {
     // Create namespaced container
@@ -361,6 +362,7 @@ function requestPersistentStorage() {
 
 function bootApp() {
     Diagnostics.install(window);
+    installViewportReset(window, { onReset: (details) => Diagnostics.record('viewport-reset', details) });
     window.SV?.debugLog?.('🚀 Starting Smart Vocabulary App initialization...');
     requestPersistentStorage();
     initializeComponents();

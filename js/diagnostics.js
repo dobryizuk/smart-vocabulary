@@ -21,6 +21,15 @@ function describeElement(el) {
     return `${el.tagName.toLowerCase()}${id}${classes}${attrs}`;
 }
 
+// Where the page is scrolled and what of it shows, e.g. scroll=0 vv=0/664 (visual viewport offsetTop/height)
+function describeViewport(target) {
+    const viewport = target.visualViewport;
+    return {
+        scroll: Math.round(target.scrollY ?? 0),
+        vv: viewport ? `${Math.round(viewport.offsetTop)}/${Math.round(viewport.height)}` : 'none'
+    };
+}
+
 function formatError(error) {
     return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
@@ -36,13 +45,14 @@ function createDiagnostics(context) {
         if (entries.length > maxEntries) entries.shift();
     }
 
-    // The tapped element is the topmost one at that point
-    function recordPointerDown(event) {
-        const target = event.target;
+    // The tapped element is the topmost one at that point; a scrolled page puts it away from the finger
+    function recordPointerDown(event, target) {
+        const el = event.target;
         record('pointerdown', {
             at: `${Math.round(event.clientX ?? 0)},${Math.round(event.clientY ?? 0)}`,
-            target: describeElement(target),
-            control: describeElement(target?.closest?.(CONTROL_SELECTOR))
+            target: describeElement(el),
+            control: describeElement(el?.closest?.(CONTROL_SELECTOR)),
+            ...describeViewport(target)
         });
     }
 
@@ -76,12 +86,14 @@ function createDiagnostics(context) {
 
     function install(target) {
         const doc = target.document;
-        doc.addEventListener('pointerdown', recordPointerDown, { capture: true, passive: true });
+        doc.addEventListener('pointerdown', (event) => recordPointerDown(event, target), { capture: true, passive: true });
         doc.addEventListener('visibilitychange', () => record('visibility', { state: doc.visibilityState }));
         target.addEventListener('pagehide', (event) => record('pagehide', { persisted: event.persisted }));
         target.addEventListener('pageshow', (event) => record('pageshow', { persisted: event.persisted }));
         target.addEventListener('error', (event) => record('error', { message: event.message, source: `${event.filename}:${event.lineno}` }));
         target.addEventListener('unhandledrejection', (event) => record('unhandledrejection', { reason: formatError(event.reason) }));
+        // The keyboard opening and closing; its scroll events are left out, they fire per frame
+        target.visualViewport?.addEventListener('resize', () => record('viewport-resize', describeViewport(target)));
         watchStalls(target);
     }
 

@@ -75,6 +75,22 @@ describe('Diagnostics', () => {
       expect(last().details).toMatchObject({ target: 'div#overlay.confirm-overlay', control: 'none' });
     });
 
+    it('records where the page is scrolled and what of it shows', () => {
+      vi.stubGlobal('scrollY', 71.6);
+      vi.stubGlobal('visualViewport', { offsetTop: 12.2, height: 330.5 });
+      tap(document.querySelector('path'));
+      vi.unstubAllGlobals();
+
+      expect(last().details).toMatchObject({ scroll: 72, vv: '12/331' });
+      expect(diagnostics.toText()).toMatch(/ scroll=72 vv=12\/331$/);
+    });
+
+    it('shows a missing visual viewport as none', () => {
+      tap(document.querySelector('path'));
+
+      expect(last().details).toMatchObject({ scroll: 0, vv: 'none' });
+    });
+
     it('records the tap in the capture phase, even when a handler stops it', () => {
       const button = document.querySelector('button');
       button.addEventListener('pointerdown', (event) => event.stopPropagation());
@@ -159,6 +175,17 @@ describe('Diagnostics', () => {
         { type: 'error', details: { message: 'Boom', source: 'app.bundle.js:7' } },
         { type: 'unhandledrejection', details: { reason: 'Error: network down' } }
       ]);
+    });
+
+    it('records the visual viewport resizing, with the page scroll', () => {
+      const viewport = Object.assign(new window.EventTarget(), { offsetTop: 0, height: 664 });
+      vi.stubGlobal('visualViewport', viewport);
+      diagnostics.install(window);
+      viewport.height = 330;
+      viewport.dispatchEvent(new window.Event('resize'));
+      vi.unstubAllGlobals();
+
+      expect(last()).toMatchObject({ type: 'viewport-resize', details: { scroll: 0, vv: '0/330' } });
     });
 
     it('records visibility changes and pagehide/pageshow', () => {
