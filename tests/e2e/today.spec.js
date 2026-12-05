@@ -47,6 +47,25 @@ test.describe('Today', () => {
     await expect(page.getByTestId('tricky-word')).toHaveText([/shaky.*0% right/s]);
   });
 
+  test('counts the words in progress by the stage of their next exercise', async ({ page }) => {
+    const later = new Date(Date.now() + 5 * DAY_MS).toISOString();
+    await seed(page, [
+      word('s1', 'missed', [answer(1, 'hard')], later),
+      word('s2', 'known', [answer(1, 'easy')], later),
+      word('s3', 'built', [answer(1, 'easy', 'build')], later),
+      word('s4', 'spelled', [answer(2, 'easy'), answer(1, 'easy', 'build')], later),
+      word('s5', 'typed', [answer(1, 'medium', 'reverse')], later),
+      word('s6', 'mastered', [answer(1, 'easy', 'reverse')], later),
+      word('s7', 'fresh', [], null)
+    ]);
+
+    await expect(page.getByTestId('today-stages')).toBeVisible();
+    await expect(page.getByTestId('today-stage-regular')).toHaveText('Recognize 1');
+    await expect(page.getByTestId('today-stage-build')).toHaveText('Build 1');
+    await expect(page.getByTestId('today-stage-listen')).toHaveText('Listen 2');
+    await expect(page.getByTestId('today-stage-reverse')).toHaveText('Write 1');
+  });
+
   test('the close button leaves a session at once, keeping the answered cards', async ({ page }) => {
     await seed(page, seedVocabulary());
     await expect(page.getByTestId('today-due')).toHaveText('2 words');

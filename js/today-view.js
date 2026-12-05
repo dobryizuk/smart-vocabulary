@@ -62,6 +62,19 @@ function emptyReviewHtml(words, now) {
     ])}</div>`;
 }
 
+function stagesHtml(words) {
+    const counts = Metrics.getStageCounts(words);
+    const stages = SpacedRepetition.EXERCISE_STAGES.map(stage => `
+        <span class="stage-count" data-testid="today-stage-${stage}">${SpacedRepetition.STAGE_LABELS[stage]} <span class="stage-count__value">${counts[stage]}</span></span>
+    `).join('');
+    return `
+        <div class="stage-row" data-testid="today-stages">
+            <p class="stage-row__title">In progress by stage</p>
+            <div class="stage-row__counts">${stages}</div>
+        </div>
+    `;
+}
+
 function vocabularyHtml(words) {
     const counts = Metrics.getStatusCounts(words);
     const entries = Object.entries(SpacedRepetition.STATUS_LABELS);
@@ -81,6 +94,7 @@ function vocabularyHtml(words) {
             </div>
             <div class="vocab-bar" aria-hidden="true">${segments}</div>
             <div class="vocab-buckets">${buckets}</div>
+            ${stagesHtml(words)}
         </section>
     `;
 }

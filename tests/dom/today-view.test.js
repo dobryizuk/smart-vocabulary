@@ -82,6 +82,26 @@ describe('Today screen', () => {
         expect(text('today-bucket-new')).toBe('2 New');
     });
 
+    it('counts the words in progress by the stage of their next exercise', () => {
+        today.update();
+
+        expect(text('today-stages')).toBe('In progress by stage Recognize 1 Build 1 Listen 0 Write 0');
+    });
+
+    it('keeps every stage in the row, with zeros, when no word is in progress', () => {
+        vocabulary = [word('fresh', null), word('sure', FUTURE, written(0, 'easy'))];
+        today.update();
+
+        expect(['regular', 'build', 'listen', 'reverse'].map(stage => text(`today-stage-${stage}`))).toEqual(['Recognize 0', 'Build 0', 'Listen 0', 'Write 0']);
+    });
+
+    it('counts a Difficult word that missed in writing at listening', () => {
+        vocabulary = [word('slipped', PAST, written(1, 'hard'))];
+        today.update();
+
+        expect(text('today-stage-listen')).toBe('Listen 1');
+    });
+
     it('sizes the bar segments by the bucket counts and leaves out empty buckets', () => {
         vocabulary = [word('a', null), word('b', null), word('c', null, answer(1, 'easy'))];
         today.update();

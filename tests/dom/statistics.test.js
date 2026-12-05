@@ -75,6 +75,72 @@ describe('Progress screen', () => {
         expect(heights.at(-1)).toBe('100%');
     });
 
+    describe('activity', () => {
+        const cells = () => [...document.querySelectorAll('[data-testid="activity-day"]')];
+        const filled = () => cells().filter(cell => cell.dataset.count !== '0');
+        const summary = () => byTestId('activity-grid').getAttribute('aria-label');
+
+        it('draws a square for every day of the last 20 weeks up to today, Friday', () => {
+            stats.updateStats();
+
+            expect(cells()).toHaveLength(19 * 7 + 5);
+            expect(cells().at(-1).getAttribute('title')).toBe('Nov 20: 3 answers');
+            expect(cells().at(-1).classList.contains('activity__cell--today')).toBe(true);
+            expect(document.querySelectorAll('.activity__cell--today')).toHaveLength(1);
+        });
+
+        it('fills the days with answers and shades them by level', () => {
+            stats.updateStats();
+
+            expect(filled().map(cell => [cell.getAttribute('title'), cell.className.match(/level\d/)[0]])).toEqual([
+                ['Nov 17: 1 answer', 'level1'],
+                ['Nov 18: 1 answer', 'level1'],
+                ['Nov 19: 2 answers', 'level1'],
+                ['Nov 20: 3 answers', 'level1']
+            ]);
+            expect(cells()[0].classList.contains('activity__cell--level0')).toBe(true);
+        });
+
+        it('sums the grid up for screen readers', () => {
+            stats.updateStats();
+
+            expect(byTestId('activity-grid').getAttribute('role')).toBe('img');
+            expect(summary()).toBe('Activity, last 20 weeks: 7 answers on 4 days');
+        });
+
+        it('uses singular nouns for one answer on one day', () => {
+            vocabulary = [{ id: 'o', original: 'once', reviewHistory: [answer(0, 'easy')] }];
+            stats.updateStats();
+
+            expect(summary()).toBe('Activity, last 20 weeks: 1 answer on 1 day');
+            expect(filled().map(cell => cell.getAttribute('title'))).toEqual(['Nov 20: 1 answer']);
+        });
+
+        it('labels the columns where a month starts', () => {
+            stats.updateStats();
+
+            const labels = [...document.querySelectorAll('.activity__month')].map(label => label.textContent);
+            expect(labels).toHaveLength(20);
+            expect(labels.filter(Boolean)).toEqual(['Aug', 'Sep', 'Oct', 'Nov']);
+        });
+
+        it('shows the five levels in the legend, from less to more', () => {
+            stats.updateStats();
+
+            const legend = document.querySelector('.activity__legend');
+            expect(legend.textContent.replace(/\s+/g, ' ').trim()).toBe('LessMore');
+            expect([...legend.children].map(cell => cell.className)).toEqual([0, 1, 2, 3, 4].map(level => `activity__cell activity__cell--level${level}`));
+        });
+
+        it('stays empty without answers', () => {
+            vocabulary = [];
+            stats.updateStats();
+
+            expect(filled()).toHaveLength(0);
+            expect(summary()).toBe('Activity, last 20 weeks: 0 answers on 0 days');
+        });
+    });
+
     it('shows the sync status in the Cloud backup row and opens Settings from both rows', () => {
         syncStatus = { state: 'synced', lastSyncedAt: '2026-11-20T09:40:00.000Z' };
         stats.updateStats();

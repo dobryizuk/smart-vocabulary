@@ -57,4 +57,15 @@ test.describe('Progress', () => {
     await expect(bars.nth(4)).toHaveAttribute('data-count', '1');
     await expect(page.getByTestId('progress-week-total')).toHaveText('7 total');
   });
+
+  test('fills a square of the activity grid for each day with answers', async ({ page }) => {
+    const daysThisWeek = (new Date().getDay() + 6) % 7 + 1;
+    const grid = page.getByTestId('activity-grid');
+
+    await expect(grid).toBeVisible();
+    await expect(grid).toHaveAttribute('aria-label', 'Activity, last 20 weeks: 10 answers on 7 days');
+    await expect(page.getByTestId('activity-day')).toHaveCount(19 * 7 + daysThisWeek);
+    await expect(page.locator('[data-testid="activity-day"]:not([data-count="0"])')).toHaveCount(7);
+    await expect(page.locator('.activity__cell--today')).toHaveAttribute('data-count', '3');
+  });
 });

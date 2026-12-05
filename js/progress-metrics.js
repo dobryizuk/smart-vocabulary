@@ -1,5 +1,5 @@
 // ============================================================================
-// PROGRESS METRICS - day streaks, weekly answers and status buckets derived from the words
+// PROGRESS METRICS - day streaks, daily answers, status and stage buckets derived from the words
 // ============================================================================
 
 const SpacedRepetition = require('./spaced-repetition.js');
@@ -9,7 +9,9 @@ const WEEK_DAYS = 7;
 const SECONDS_PER_WORD = 15;
 const SECONDS_PER_MINUTE = 60;
 const TRICKY_WORD_LIMIT = 3;
-const TRICKY_STATUSES = ['difficult', 'learning'];
+const IN_PROGRESS_STATUSES = ['difficult', 'learning'];
+// The fewest answers of a day for activity levels 1 to 4; a day without answers is level 0
+const ACTIVITY_LEVEL_MINIMUMS = [1, 6, 16, 31];
 
 // Counts calendar days of the local time zone, so a day is always exactly one step
 function toDayNumber(value) {
@@ -57,11 +59,16 @@ function getDayStreaks(words, now = new Date()) {
     return { current: currentRun(new Set(days), today), best: longestRun(days) };
 }
 
+function countPerDay(words) {
+    const perDay = new Map();
+    answerDayNumbers(words).forEach(day => perDay.set(day, (perDay.get(day) || 0) + 1));
+    return perDay;
+}
+
 // Answers per day for the last seven days, oldest first, today last
 function getWeeklyCounts(words, now = new Date()) {
     const today = toDayNumber(now);
-    const perDay = new Map();
-    answerDayNumbers(words).forEach(day => perDay.set(day, (perDay.get(day) || 0) + 1));
+    const perDay = countPerDay(words);
     return Array.from({ length: WEEK_DAYS }, (_, index) => {
         const day = today - (WEEK_DAYS - 1 - index);
         return {
@@ -72,9 +79,49 @@ function getWeeklyCounts(words, now = new Date()) {
     });
 }
 
+function activityLevel(count) {
+    return ACTIVITY_LEVEL_MINIMUMS.filter(minimum => count >= minimum).length;
+}
+
+function activityDay(day, perDay, today) {
+    const date = new Date(day * MS_PER_DAY);
+    const count = perDay.get(day) || 0;
+    return { month: date.getUTCMonth(), date: date.getUTCDate(), count, level: activityLevel(count), isToday: day === today };
+}
+
+// A week from Monday, stopping at today, with the month that starts in it or null
+function activityWeek(monday, perDay, today) {
+    const days = [];
+    for (let day = monday; day < monday + WEEK_DAYS && day <= today; day++) days.push(activityDay(day, perDay, today));
+    return { month: days.find(day => day.date === 1)?.month ?? null, days };
+}
+
+// The days of the last weeks, ending with the current one, as columns Monday to Sunday
+function getDailyCounts(words, now, weekCount) {
+    const today = toDayNumber(now);
+    const perDay = countPerDay(words);
+    const daysSinceMonday = (new Date(today * MS_PER_DAY).getUTCDay() + WEEK_DAYS - 1) % WEEK_DAYS;
+    const firstMonday = today - daysSinceMonday - (weekCount - 1) * WEEK_DAYS;
+    const weeks = Array.from({ length: weekCount }, (_, week) => activityWeek(firstMonday + week * WEEK_DAYS, perDay, today));
+    const days = weeks.flatMap(week => week.days);
+    return {
+        weeks,
+        total: days.reduce((sum, day) => sum + day.count, 0),
+        activeDays: days.filter(day => day.count > 0).length
+    };
+}
+
 function getStatusCounts(words) {
     const counts = Object.fromEntries(Object.keys(SpacedRepetition.STATUS_LABELS).map(key => [key, 0]));
     words.forEach(word => { counts[SpacedRepetition.getWordStatus(word).key]++; });
+    return counts;
+}
+
+// Words in progress (Learning or Difficult) by the exercise stage their next card comes from
+function getStageCounts(words) {
+    const counts = Object.fromEntries(SpacedRepetition.EXERCISE_STAGES.map(stage => [stage, 0]));
+    words.filter(word => IN_PROGRESS_STATUSES.includes(SpacedRepetition.getWordStatus(word).key))
+        .forEach(word => { counts[SpacedRepetition.stageOf(word)]++; });
     return counts;
 }
 
@@ -107,16 +154,19 @@ function estimateSessionMinutes(dueCount, sessionSize) {
 function getTrickyWords(words, limit = TRICKY_WORD_LIMIT) {
     return words
         .map(word => ({ word, score: SpacedRepetition.getRecentScore(word), status: SpacedRepetition.getWordStatus(word) }))
-        .filter(({ status, score }) => TRICKY_STATUSES.includes(status.key) && score < 1)
+        .filter(({ status, score }) => IN_PROGRESS_STATUSES.includes(status.key) && score < 1)
         .sort((a, b) => a.score - b.score || a.word.original.localeCompare(b.word.original))
         .slice(0, limit)
         .map(({ word, score, status }) => ({ word, percentRight: Math.round(score * 100), status }));
 }
 
 module.exports = {
+    ACTIVITY_LEVEL_MINIMUMS,
     getDayStreaks,
     getWeeklyCounts,
+    getDailyCounts,
     getStatusCounts,
+    getStageCounts,
     countDue,
     getReviewBreakdown,
     getNextReviewDate,

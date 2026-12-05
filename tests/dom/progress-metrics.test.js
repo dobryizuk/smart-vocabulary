@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 const {
-    getDayStreaks, getWeeklyCounts, getStatusCounts, countDue,
+    getDayStreaks, getWeeklyCounts, getDailyCounts, getStatusCounts, getStageCounts, countDue,
     getReviewBreakdown, getNextReviewDate, estimateSessionMinutes, getTrickyWords
 } = require('../../js/progress-metrics.js');
 
@@ -98,6 +98,103 @@ describe('getWeeklyCounts', () => {
     });
 });
 
+describe('getDailyCounts', () => {
+    const WEEKS = 20;
+    // NOW is Friday 20 November; the grid starts on Monday 6 July, 19 weeks before Monday 16 November
+    const grid = (words, now = NOW, weeks = WEEKS) => getDailyCounts(words, now, weeks);
+    const dayOf = ({ month, date }) => `${month + 1}/${date}`;
+    const answersOn = (date, count) => Array.from({ length: count }, () => date);
+
+    it('lays out the weeks as columns Monday to Sunday, the current one stopping at today', () => {
+        const { weeks } = grid([]);
+
+        expect(weeks).toHaveLength(WEEKS);
+        expect(weeks.slice(0, -1).every(week => week.days.length === 7)).toBe(true);
+        expect(weeks.at(-1).days.map(dayOf)).toEqual(['11/16', '11/17', '11/18', '11/19', '11/20']);
+        expect(dayOf(weeks[0].days[0])).toBe('7/6');
+        expect(weeks.every(week => new Date(2026, week.days[0].month, week.days[0].date).getDay() === 1)).toBe(true);
+    });
+
+    it('marks only today', () => {
+        const days = grid([]).weeks.flatMap(week => week.days);
+
+        expect(days.filter(day => day.isToday).map(dayOf)).toEqual(['11/20']);
+        expect(days.at(-1).isToday).toBe(true);
+    });
+
+    it('fills the whole current week on a Sunday and starts a new column on a Monday', () => {
+        expect(grid([], at(11, 22)).weeks.at(-1).days.map(dayOf)).toEqual(['11/16', '11/17', '11/18', '11/19', '11/20', '11/21', '11/22']);
+
+        const monday = grid([], at(11, 23, 0, 5)).weeks;
+        expect(monday.at(-1).days.map(dayOf)).toEqual(['11/23']);
+        expect(monday.at(-2).days.at(-1)).toMatchObject({ month: 10, date: 22, isToday: false });
+    });
+
+    it('counts every answer of a local day, across words', () => {
+        const words = [answered(at(11, 19, 23, 59), at(11, 20, 0, 1), at(11, 20, 9)), answered(at(11, 20, 8), at(7, 6, 0, 0))];
+        const days = grid(words).weeks.flatMap(week => week.days);
+
+        expect(days.at(-1).count).toBe(3);
+        expect(days.at(-2).count).toBe(1);
+        expect(days[0]).toMatchObject({ month: 6, date: 6, count: 1 });
+    });
+
+    it('leaves out answers before the first column, in the future and without a valid date', () => {
+        const words = [answered(at(7, 5, 23, 59), at(11, 21, 0, 1), at(11, 20)), { reviewHistory: [{ date: 'bad' }, null, {}] }];
+        const { total, activeDays } = grid(words);
+
+        expect({ total, activeDays }).toEqual({ total: 1, activeDays: 1 });
+    });
+
+    it('sums the answers and the days with answers over the grid', () => {
+        const words = [answered(...answersOn(at(11, 2), 4), at(11, 3), at(9, 30)), answered(at(11, 3, 18))];
+
+        expect(grid(words)).toMatchObject({ total: 7, activeDays: 3 });
+    });
+
+    it('grades a day into five levels: 0, 1-5, 6-15, 16-30, 31 and more', () => {
+        const counts = [0, 1, 5, 6, 15, 16, 30, 31, 80];
+        const dates = counts.flatMap((count, index) => answersOn(at(11, 1 + index), count));
+        const levels = grid([answered(...dates)]).weeks.flatMap(week => week.days)
+            .filter(day => day.month === 10 && day.date <= counts.length)
+            .map(day => [day.count, day.level]);
+
+        expect(levels).toEqual([[0, 0], [1, 1], [5, 1], [6, 2], [15, 2], [16, 3], [30, 3], [31, 4], [80, 4]]);
+    });
+
+    it('names the month that starts in a column and no other', () => {
+        const labelled = grid([]).weeks.flatMap((week, index) => (week.month === null ? [] : [[index, week.month]]));
+
+        // 1 August is a Saturday, 1 September a Tuesday, 1 October a Thursday, 1 November a Sunday
+        expect(labelled).toEqual([[3, 7], [8, 8], [12, 9], [16, 10]]);
+    });
+
+    it('does not name a month whose first day is still ahead in the current week', () => {
+        // Monday 30 November: Tuesday 1 December is not drawn yet
+        expect(grid([], at(11, 30)).weeks.at(-1).month).toBeNull();
+        expect(grid([], at(12, 1)).weeks.at(-1).month).toBe(11);
+    });
+
+    it('crosses a year boundary', () => {
+        const now = new Date(2027, 0, 6, 9);
+        const words = [answered(new Date(2026, 11, 31, 22), new Date(2027, 0, 1, 1))];
+        const { weeks, activeDays } = grid(words, now);
+
+        expect(weeks.at(-1).days.map(dayOf)).toEqual(['1/4', '1/5', '1/6']);
+        expect(weeks.at(-2)).toMatchObject({ month: 0 });
+        expect(weeks.at(-2).days.map(day => day.count)).toEqual([0, 0, 0, 1, 1, 0, 0]);
+        expect(activeDays).toBe(2);
+    });
+
+    it('keeps whole Monday-first weeks across the clock changes of daylight saving time', () => {
+        const { weeks } = grid([], new Date(2026, 10, 4, 23, 30), 40);
+        const mondays = weeks.map(week => new Date(2026, week.days[0].month, week.days[0].date).getDay());
+
+        expect(new Set(mondays)).toEqual(new Set([1]));
+        expect(weeks.slice(0, -1).every(week => week.days.length === 7)).toBe(true);
+    });
+});
+
 describe('getStatusCounts', () => {
     it('buckets every word by its answer-based status', () => {
         const words = [
@@ -114,6 +211,43 @@ describe('getStatusCounts', () => {
 
     it('lists all four statuses for an empty vocabulary', () => {
         expect(getStatusCounts([])).toEqual({ mastered: 0, learning: 0, difficult: 0, new: 0 });
+    });
+});
+
+describe('getStageCounts', () => {
+    const last = (difficulty, exerciseType) => ({ reviewHistory: [{ difficulty, exerciseType }] });
+
+    it('counts each Learning or Difficult word at the stage its next exercise comes from', () => {
+        const words = [
+            last('hard', 'regular'),
+            last('easy', 'regular'),
+            last('medium', 'build'),
+            last('easy', 'build'),
+            last('hard', 'reverse'),
+            last('easy', 'listen'),
+            last('medium', 'reverse')
+        ];
+
+        expect(getStageCounts(words)).toEqual({ regular: 1, build: 2, listen: 2, reverse: 2 });
+    });
+
+    it('leaves out new and mastered words', () => {
+        const words = [{}, { reviewHistory: [] }, masteredAfter('easy'), last('perfect', 'reverse')];
+
+        expect(getStageCounts(words)).toEqual({ regular: 0, build: 0, listen: 0, reverse: 0 });
+    });
+
+    it('takes answers saved without an exercise type as recognition', () => {
+        expect(getStageCounts([history('easy'), history('medium'), history('easy', 'hard')]))
+            .toEqual({ regular: 2, build: 1, listen: 0, reverse: 0 });
+    });
+
+    it('counts the listening stage itself, whether or not the word has a voice clip', () => {
+        expect(getStageCounts([{ original: 'no clip', ...last('easy', 'build') }]).listen).toBe(1);
+    });
+
+    it('lists all four stages for an empty vocabulary', () => {
+        expect(getStageCounts([])).toEqual({ regular: 0, build: 0, listen: 0, reverse: 0 });
     });
 });
 

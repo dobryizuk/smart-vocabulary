@@ -1,5 +1,5 @@
 // ============================================================================
-// PROGRESS SCREEN: streak, status buckets, answers of the week and the way to Settings
+// PROGRESS SCREEN: streak, status buckets, answers of the week, activity and the way to Settings
 // ============================================================================
 
 const SpacedRepetition = require('./spaced-repetition.js');
@@ -10,7 +10,14 @@ const { escapeHtml } = require('./ui-components.js');
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MIN_BAR_PERCENT = 4;
+// As many weeks as fit the card on a phone 390 px wide
+const ACTIVITY_WEEKS = 20;
+// Level 0 (no answers) and one level per minimum the day's count can reach
+const ACTIVITY_LEVELS = [0, ...Metrics.ACTIVITY_LEVEL_MINIMUMS.map((_, index) => index + 1)];
+
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 function streakTileHtml(streaks) {
     return `
@@ -75,6 +82,29 @@ function weekChartHtml(days) {
     `;
 }
 
+function activityCellHtml(day) {
+    const todayClass = day.isToday ? ' activity__cell--today' : '';
+    const label = `${MONTH_NAMES[day.month]} ${day.date}: ${plural(day.count, 'answer')}`;
+    return `<span class="activity__cell activity__cell--level${day.level}${todayClass}" data-testid="activity-day" data-count="${day.count}" title="${label}"></span>`;
+}
+
+function activityWeekHtml(week) {
+    const month = week.month === null ? '' : MONTH_NAMES[week.month];
+    return `<span class="activity__month">${month}</span>${week.days.map(activityCellHtml).join('')}`;
+}
+
+function activityHtml({ weeks, total, activeDays }) {
+    const summary = `Activity, last ${weeks.length} weeks: ${plural(total, 'answer')} on ${plural(activeDays, 'day')}`;
+    const legend = ACTIVITY_LEVELS.map(level => `<span class="activity__cell activity__cell--level${level}"></span>`).join('');
+    return `
+        <section class="progress-card" data-testid="progress-activity">
+            <h2 class="progress-card__title">Activity</h2>
+            <div class="activity" role="img" aria-label="${summary}" data-testid="activity-grid">${weeks.map(activityWeekHtml).join('')}</div>
+            <div class="activity__legend" aria-hidden="true">Less${legend}More</div>
+        </section>
+    `;
+}
+
 function linkRowHtml({ testId, iconName, label, detail }) {
     return `
         <li><button type="button" class="progress-link" data-action="open-settings" data-testid="${testId}">
@@ -90,6 +120,7 @@ function renderProgressHtml({ words, syncStatus, now }) {
         <div class="progress-pair">${streakTileHtml(Metrics.getDayStreaks(words, now))}${totalTileHtml(words.length)}</div>
         <div class="progress-buckets">${bucketsHtml(Metrics.getStatusCounts(words))}${needReviewHtml(Metrics.countDue(words, now))}</div>
         ${weekChartHtml(Metrics.getWeeklyCounts(words, now))}
+        ${activityHtml(Metrics.getDailyCounts(words, now, ACTIVITY_WEEKS))}
         <ul class="progress-links">
             ${linkRowHtml({ testId: 'progress-cloud-row', iconName: 'cloud', label: 'Cloud backup', detail: `<span data-testid="progress-cloud-status">${escapeHtml(syncStatusText(syncStatus))}</span>` })}
             ${linkRowHtml({ testId: 'open-settings-btn', iconName: 'settings', label: 'Settings', detail: 'Learning · theme · data' })}

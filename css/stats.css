@@ -195,6 +195,73 @@
     color: var(--ui-accent-text);
 }
 
+/* Progress: activity of the last weeks, a column per week from Monday at the top */
+.activity {
+    display: grid;
+    grid-template-rows: auto repeat(7, auto);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 3px;
+}
+
+.activity__month {
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    color: var(--ui-text-muted);
+    white-space: nowrap;
+}
+
+.activity__cell {
+    aspect-ratio: 1;
+    border-radius: 3px;
+}
+
+.activity__cell--level0 {
+    background: var(--ui-track);
+}
+
+.activity__cell--level1 {
+    background: color-mix(in srgb, var(--ui-accent) 30%, var(--ui-surface));
+}
+
+.activity__cell--level2 {
+    background: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-surface));
+}
+
+.activity__cell--level3 {
+    background: color-mix(in srgb, var(--ui-accent) 80%, var(--ui-surface));
+}
+
+.activity__cell--level4 {
+    background: var(--ui-accent);
+}
+
+.activity__cell--today {
+    outline: 1px solid var(--ui-text-muted);
+    outline-offset: 1px;
+}
+
+.activity__legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    font-size: 0.6875rem;
+    color: var(--ui-text-muted);
+}
+
+.activity__legend .activity__cell {
+    width: 10px;
+}
+
+.activity__legend .activity__cell:first-child {
+    margin-left: 3px;
+}
+
+.activity__legend .activity__cell:last-child {
+    margin-right: 3px;
+}
+
 /* Lists of rows: Progress links and Settings groups */
 .progress-links,
 .settings-list {

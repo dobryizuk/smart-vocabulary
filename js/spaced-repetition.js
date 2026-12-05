@@ -9,6 +9,8 @@ const MAX_INTERVAL_DAYS = 180;
 const STATUS_WINDOW = 5;
 // Exercises in the order a word moves through them, by their name in the review history; writing is the top one
 const EXERCISE_STAGES = ['regular', 'build', 'listen', 'reverse'];
+// What each exercise stage is called on screen
+const STAGE_LABELS = { regular: 'Recognize', build: 'Build', listen: 'Listen', reverse: 'Write' };
 // Ratings of the "OK" and "Easy" buttons
 const PASSED_RATINGS = ['easy', 'perfect'];
 const STATUS_LABELS = { mastered: 'Mastered', learning: 'Learning', difficult: 'Difficult', new: 'New' };
@@ -38,6 +40,21 @@ function getWordStatus(word) {
     if (!last) return status('new');
     if (last.exerciseType === EXERCISE_STAGES.at(-1) && PASSED_RATINGS.includes(last.difficulty)) return status('mastered');
     return status(getRecentScore(word) < 0.5 ? 'difficult' : 'learning');
+}
+
+function stageShift(difficulty) {
+    if (PASSED_RATINGS.includes(difficulty)) return 1;
+    return difficulty === 'hard' ? -1 : 0;
+}
+
+// The stage of a word's next exercise follows its last rating: OK/Easy moves it one stage forward,
+// Hard one stage back. Answers saved without an exercise type count as recognition
+function stageOf(word) {
+    const last = word.reviewHistory?.at(-1);
+    if (!last) return EXERCISE_STAGES[0];
+
+    const stage = Math.max(0, EXERCISE_STAGES.indexOf(last.exerciseType ?? 'regular'));
+    return EXERCISE_STAGES[Math.min(EXERCISE_STAGES.length - 1, Math.max(0, stage + stageShift(last.difficulty)))];
 }
 
 function createSpacedRepetition(context) {
@@ -103,5 +120,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports.createSpacedRepetition = createSpacedRepetition;
     module.exports.STATUS_LABELS = STATUS_LABELS;
     module.exports.EXERCISE_STAGES = EXERCISE_STAGES;
+    module.exports.STAGE_LABELS = STAGE_LABELS;
+    module.exports.stageOf = stageOf;
     module.exports.PASSED_RATINGS = PASSED_RATINGS;
 }

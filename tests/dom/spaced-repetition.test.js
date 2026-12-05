@@ -258,4 +258,39 @@ describe('Spaced Repetition Algorithm', () => {
       expect(key(answered(['bogus', writing]))).toBe('difficult');
     });
   });
+
+  describe('stageOf', () => {
+    const stage = (...answers) => SpacedRepetition.stageOf({ reviewHistory: answers.map(([difficulty, exerciseType]) => ({ difficulty, exerciseType })) });
+
+    it('starts with recognition without answers', () => {
+      expect(SpacedRepetition.stageOf({})).toBe('regular');
+      expect(stage()).toBe('regular');
+    });
+
+    it('moves up on OK and Easy, down on Hard and stays on Medium, after the last answer only', () => {
+      expect(stage(['easy', 'regular'])).toBe('build');
+      expect(stage(['perfect', 'build'])).toBe('listen');
+      expect(stage(['hard', 'reverse'])).toBe('listen');
+      expect(stage(['medium', 'listen'])).toBe('listen');
+      expect(stage(['easy', 'listen'], ['hard', 'build'])).toBe('regular');
+    });
+
+    it('stays within the first and the last stage', () => {
+      expect(stage(['hard', 'regular'])).toBe('regular');
+      expect(stage(['easy', 'reverse'])).toBe('reverse');
+    });
+
+    it('takes an answer without a known exercise type as recognition', () => {
+      expect(stage(['easy', undefined])).toBe('build');
+      expect(stage(['medium', 'mystery'])).toBe('regular');
+    });
+
+    it('gives the listening stage itself, with no voice clip around', () => {
+      expect(stage(['easy', 'build'])).toBe('listen');
+    });
+
+    it('has an on-screen label for every stage, in stage order', () => {
+      expect(SpacedRepetition.EXERCISE_STAGES.map(name => SpacedRepetition.STAGE_LABELS[name])).toEqual(['Recognize', 'Build', 'Listen', 'Write']);
+    });
+  });
 });

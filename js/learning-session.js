@@ -4,7 +4,7 @@
 // ============================================================================
 
 const { createEmptyState } = require('./ui-components.js');
-const { EXERCISE_STAGES, PASSED_RATINGS } = require('./spaced-repetition.js');
+const { PASSED_RATINGS, stageOf } = require('./spaced-repetition.js');
 const WordList = require('./word-list.js');
 const { secureShuffle } = require('./secure-shuffle.js');
 const { clearScreenTimeouts } = require('./exercises/exercise-screen.js');
@@ -25,21 +25,6 @@ function selectSessionBatch(words, size) {
     const newSlots = Math.min(newWords.length, Math.max(Math.ceil(size / 3), size - reviews.length));
     const picked = [...newWords.slice(0, newSlots), ...reviews.slice(0, size - newSlots)];
     return secureShuffle(picked);
-}
-
-function stageShift(difficulty) {
-    if (PASSED_RATINGS.includes(difficulty)) return 1;
-    return difficulty === 'hard' ? -1 : 0;
-}
-
-// The stage follows the last rating: OK/Easy moves a word one stage forward, Hard one stage back
-function stageOf(word) {
-    const history = word.reviewHistory || [];
-    const last = history[history.length - 1];
-    if (!last) return EXERCISE_STAGES[0];
-
-    const stage = Math.max(0, EXERCISE_STAGES.indexOf(last.exerciseType ?? 'regular'));
-    return EXERCISE_STAGES[Math.min(EXERCISE_STAGES.length - 1, Math.max(0, stage + stageShift(last.difficulty)))];
 }
 
 // Listening needs sound on and the word's natural voice clip: iOS speech synthesis is silent in silent mode
